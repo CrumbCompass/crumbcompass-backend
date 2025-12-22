@@ -1,0 +1,55 @@
+"""
+FastAPI Configuration using Pydantic Settings
+"""
+from typing import List
+from functools import lru_cache
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Application settings loaded from environment variables"""
+
+    # Project Info
+    PROJECT_NAME: str = "CrumbCompass API"
+    VERSION: str = "2.0.0"
+    API_V1_STR: str = "/api/v1"
+    ENVIRONMENT: str = "development"
+
+    # Database Configuration
+    # Example: postgresql://postgres:password@db.supabase.co:5432/postgres
+    DATABASE_URL: str = "sqlite:///./test.db"  # Default for development
+
+    # Supabase Authentication
+    # Get these from Supabase Dashboard -> Settings -> API
+    SUPABASE_URL: str = ""
+    SUPABASE_KEY: str = ""
+
+    # CORS Configuration
+    # Add frontend URLs that should be allowed to access the API
+    BACKEND_CORS_ORIGINS: List[str] = [
+        "http://localhost:5173",  # Vite dev server
+        "http://localhost:3000",  # Alternative dev port
+    ]
+
+    # Security
+    SECRET_KEY: str = "change-this-in-production-use-secrets-manager"
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=True,
+        extra="ignore"
+    )
+
+
+@lru_cache()
+def get_settings() -> Settings:
+    """
+    Create and cache settings instance.
+    Using lru_cache ensures settings are loaded only once.
+    """
+    return Settings()
+
+
+# Export settings instance
+settings = get_settings()
