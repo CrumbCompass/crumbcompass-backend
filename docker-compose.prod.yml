@@ -1,0 +1,111 @@
+version: '3.8'
+
+# Production Docker Compose for Backend
+# Uses production Dockerfile with optimized build
+#
+# Usage:
+#   docker-compose -f docker-compose.prod.yml up -d
+#   docker-compose -f docker-compose.prod.yml logs -f
+#   docker-compose -f docker-compose.prod.yml down
+
+services:
+  # ============================================
+  # FastAPI Backend Service (Production)
+  # ============================================
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile  # Production Dockerfile
+    container_name: crumbcompass-backend-prod
+    ports:
+      - "8000:8000"
+    environment:
+      # Database (Supabase)
+      DATABASE_URL: ${DATABASE_URL}
+
+      # Supabase Authentication
+      SUPABASE_URL: ${SUPABASE_URL}
+      SUPABASE_KEY: ${SUPABASE_KEY}
+
+      # CORS Configuration (production URLs)
+      BACKEND_CORS_ORIGINS: ${BACKEND_CORS_ORIGINS:-'["https://crumbcompass.com","https://www.crumbcompass.com"]'}
+
+      # Application Settings
+      ENVIRONMENT: production
+      PROJECT_NAME: CrumbCompass API
+      VERSION: 2.0.0
+
+      # Security
+      SECRET_KEY: ${SECRET_KEY}
+
+      # Redis Cache
+      REDIS_URL: redis://redis:6379/0
+
+    depends_on:
+      redis:
+        condition: service_healthy
+
+    networks:
+      - crumbcompass-network
+
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/docs"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+    restart: always
+
+    # Resource limits for production
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2G
+        reservations:
+          cpus: '1'
+          memory: 512M
+
+  # ============================================
+  # Redis Cache Service (Production)
+  # ============================================
+  redis:
+    image: redis:7-alpine
+    container_name: crumbcompass-redis-prod
+    volumes:
+      - redis-data:/data
+    command: redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy allkeys-lru
+    networks:
+      - crumbcompass-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: always
+
+    # Resource limits
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+
+# ============================================
+# Networks
+# ============================================
+networks:
+  crumbcompass-network:
+    driver: bridge
+    name: crumbcompass-network-prod
+
+# ============================================
+# Volumes
+# ============================================
+volumes:
+  redis-data:
+    driver: local
