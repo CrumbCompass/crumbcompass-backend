@@ -3,11 +3,13 @@ CrumbCompass FastAPI Application
 
 Main application entry point for the CrumbCompass bakery review system.
 """
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+import time
 
 from app.core.config import settings
 from app.api.v1.router import api_router
+from app.utils.logging import app_logger, log_request
 
 
 # Create FastAPI application instance
@@ -19,6 +21,34 @@ app = FastAPI(
     docs_url=f"{settings.API_V1_STR}/docs",
     redoc_url=f"{settings.API_V1_STR}/redoc",
 )
+
+
+# ============================================================
+# Middleware Configuration
+# ============================================================
+
+# Request logging middleware
+@app.middleware("http")
+async def log_requests(request: Request, call_next):
+    """Log all HTTP requests with timing"""
+    start_time = time.time()
+
+    # Process request
+    response = await call_next(request)
+
+    # Calculate duration
+    duration_ms = (time.time() - start_time) * 1000
+
+    # Log request
+    log_request(
+        app_logger,
+        method=request.method,
+        path=request.url.path,
+        status_code=response.status_code,
+        duration_ms=duration_ms
+    )
+
+    return response
 
 
 # Configure CORS middleware
@@ -59,15 +89,27 @@ def health_check():
     }
 
 
-# Optional: Startup and shutdown events
+# ============================================================
+# Startup and Shutdown Events
+# ============================================================
+
 @app.on_event("startup")
 async def startup_event():
     """
     Actions to perform when application starts
     """
-    print(f"🚀 {settings.PROJECT_NAME} v{settings.VERSION} starting...")
-    print(f"📝 API Documentation: {settings.API_V1_STR}/docs")
-    print(f"🌍 Environment: {settings.ENVIRONMENT}")
+    app_logger.info(f"🚀 {settings.PROJECT_NAME} v{settings.VERSION} starting...")
+    app_logger.info(f"📝 API Documentation: {settings.API_V1_STR}/docs")
+    app_logger.info(f"🌍 Environment: {settings.ENVIRONMENT}")
+
+    # Initialize caching
+    from app.utils.caching import get_cache_status
+    cache_status = get_cache_status()
+    app_logger.info(f"💾 Cache backend: {cache_status['backend']}")
+    if cache_status['connected']:
+        app_logger.info(f"✅ Redis connected: {cache_status['redis_url']}")
+    else:
+        app_logger.warning("⚠️  Using in-memory cache (Redis not configured)")
 
     # TODO: Initialize Supabase client when credentials are provided
     # from app.core.security import auth_client
@@ -79,7 +121,7 @@ async def shutdown_event():
     """
     Actions to perform when application shuts down
     """
-    print(f"👋 {settings.PROJECT_NAME} shutting down...")
+    app_logger.info(f"👋 {settings.PROJECT_NAME} shutting down...")
 
 
 if __name__ == "__main__":

@@ -34,6 +34,12 @@ class Settings(BaseSettings):
     # Security
     SECRET_KEY: str = "change-this-in-production-use-secrets-manager"
 
+    # Caching Configuration
+    # Redis URL for caching (optional - falls back to in-memory if not provided)
+    # Example: redis://localhost:6379/0 or redis://user:password@host:port/db
+    REDIS_URL: str = ""
+    CACHE_DEFAULT_TTL: int = 300  # Default cache TTL in seconds (5 minutes)
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

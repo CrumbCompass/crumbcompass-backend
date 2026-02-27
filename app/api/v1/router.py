@@ -6,20 +6,22 @@ Main router that includes all endpoint routers for API version 1.
 from fastapi import APIRouter
 
 # Import endpoint routers as they are created
-# from app.api.v1.endpoints import auth, bakeries, products, reviews, categories, users
+from app.api.v1.endpoints import bakeries, products, reviews, categories, users, auth
 
 
 # Create main API router
 api_router = APIRouter()
 
 
-# TODO: Include routers as endpoints are migrated
-# api_router.include_router(auth.router, prefix="/auth", tags=["authentication"])
-# api_router.include_router(bakeries.router, prefix="/bakeries", tags=["bakeries"])
-# api_router.include_router(products.router, prefix="/products", tags=["products"])
-# api_router.include_router(reviews.router, prefix="/reviews", tags=["reviews"])
-# api_router.include_router(categories.router, prefix="/categories", tags=["categories"])
-# api_router.include_router(users.router, prefix="/users", tags=["users"])
+# Include routers as endpoints are migrated
+api_router.include_router(bakeries.router, prefix="/bakeries", tags=["bakeries"])
+api_router.include_router(products.router, prefix="/products", tags=["products"])
+api_router.include_router(reviews.router, prefix="/reviews", tags=["reviews"])
+api_router.include_router(categories.router, prefix="/categories", tags=["categories"])
+api_router.include_router(users.router, prefix="/users", tags=["users"])
+api_router.include_router(auth.router, prefix="/auth", tags=["authentication"])
+
+# All routers migrated! ✅
 
 
 # Temporary: Health check endpoint in API v1

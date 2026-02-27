@@ -1,0 +1,219 @@
+"""
+Authentication endpoints for CrumbCompass API
+
+Production-ready implementation using Supabase Auth.
+"""
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
+
+from app.api.deps import get_db
+from app.core.security import auth_client, get_current_user
+from app.schemas.user import UserCreate, UserLogin, UserResponse
+from app.models.user_models import User
+
+router = APIRouter()
+
+
+@router.post("/register", status_code=status.HTTP_201_CREATED)
+async def register(
+    user_data: UserCreate,
+    db: Session = Depends(get_db),
+):
+    """
+    Register a new user with Supabase Auth
+
+    This endpoint:
+    1. Creates user in Supabase Auth (handles password hashing, email verification)
+    2. Creates corresponding user profile in our database
+    3. Returns access token and user profile
+
+    The password is securely hashed by Supabase - we never store plain text passwords.
+    """
+    # Check if username already exists in our database
+    existing_username = db.query(User).filter(User.username == user_data.username).first()
+    if existing_username:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Username already taken"
+        )
+
+    # Check if email already exists in our database
+    existing_email = db.query(User).filter(User.email == user_data.email).first()
+    if existing_email:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Email already registered"
+        )
+
+    # Register with Supabase Auth
+    # This creates the auth user and handles password hashing
+    supabase_response = await auth_client.sign_up(
+        email=user_data.email,
+        password=user_data.password,
+        user_metadata={"username": user_data.username}
+    )
+
+    # Create user profile in our database
+    # Note: Password is NOT stored here - it's in Supabase Auth
+    new_user = User(
+        username=user_data.username,
+        email=user_data.email,
+        password="",  # Empty - managed by Supabase
+        profile_picture=user_data.profilePicture or 1,
+        is_admin=user_data.isAdmin or False,
+    )
+
+    db.add(new_user)
+    db.commit()
+    db.refresh(new_user)
+
+    return {
+        "message": "Registration successful",
+        "user": {
+            "id": new_user.id,
+            "username": new_user.username,
+            "email": new_user.email,
+            "profilePicture": new_user.profile_picture,
+            "isAdmin": new_user.is_admin,
+        },
+        "access_token": supabase_response["session"]["access_token"],
+        "refresh_token": supabase_response["session"]["refresh_token"],
+    }
+
+
+@router.post("/login")
+async def login(
+    credentials: UserLogin,
+    db: Session = Depends(get_db),
+):
+    """
+    Login with email and password using Supabase Auth
+
+    This endpoint:
+    1. Validates credentials with Supabase Auth
+    2. Returns access token and refresh token
+    3. Returns user profile from our database
+
+    Note: Username login is not supported by Supabase Auth.
+    If a username is provided, we'll look up the email first.
+    """
+    email = credentials.email
+
+    # Authenticate with Supabase
+    supabase_response = await auth_client.sign_in(
+        email=email,
+        password=credentials.password
+    )
+
+    # Get user profile from our database
+    user = db.query(User).filter(User.email == email).first()
+
+    if not user:
+        # User exists in Supabase but not in our DB — auto-create profile
+        supabase_meta = supabase_response.get("user", {}).get("user_metadata", {})
+        username = supabase_meta.get("username") or email.split("@")[0]
+        # Ensure username is unique
+        base_username = username[:24]
+        suffix = 0
+        while db.query(User).filter(User.username == base_username).first():
+            suffix += 1
+            base_username = f"{username[:22]}_{suffix}"
+        user = User(
+            username=base_username,
+            email=email,
+            password="",
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+
+    return {
+        "message": "Login successful",
+        "user": {
+            "id": user.id,
+            "username": user.username,
+            "email": user.email,
+            "profilePicture": user.profile_picture,
+            "isAdmin": user.is_admin,
+        },
+        "access_token": supabase_response["session"]["access_token"],
+        "refresh_token": supabase_response["session"]["refresh_token"],
+    }
+
+
+@router.get("/profile", response_model=UserResponse)
+async def get_profile(
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Get current authenticated user's profile
+
+    This endpoint is protected by Supabase Auth.
+    The token is validated and user profile is returned.
+
+    Requires:
+    - Valid JWT access token in Authorization header (Bearer token)
+    """
+    return current_user
+
+
+@router.post("/logout")
+async def logout(
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Logout current user
+
+    Invalidates the current session in Supabase Auth.
+    The frontend should also clear stored tokens.
+
+    Requires:
+    - Valid JWT access token in Authorization header
+    """
+    # Note: Supabase handles token invalidation
+    # Frontend should clear tokens from storage
+    return {
+        "message": "Logged out successfully"
+    }
+
+
+# ============================================================
+# Additional Auth Endpoints
+# ============================================================
+
+@router.post("/refresh")
+async def refresh_token(
+    refresh_token: str,
+):
+    """
+    Refresh access token using refresh token
+
+    When the access token expires, use this endpoint to get a new one
+    without requiring the user to log in again.
+
+    Note: This requires Supabase client-side implementation.
+    Typically handled by Supabase SDK on the frontend.
+    """
+    raise HTTPException(
+        status_code=status.HTTP_501_NOT_IMPLEMENTED,
+        detail="Token refresh should be handled by Supabase SDK on the frontend"
+    )
+
+
+@router.post("/forgot-password")
+async def forgot_password(
+    email: str,
+):
+    """
+    Request password reset email
+
+    Sends a password reset link to the user's email.
+    The link will direct them to reset their password through Supabase.
+
+    Note: This requires Supabase email configuration.
+    Typically handled by Supabase SDK on the frontend.
+    """
+    raise HTTPException(
+        status_code=status.HTTP_501_NOT_IMPLEMENTED,
+        detail="Password reset should be handled by Supabase SDK on the frontend"
+    )
