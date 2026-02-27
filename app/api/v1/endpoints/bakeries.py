@@ -241,15 +241,13 @@ async def create_bakery(
 
     Authentication: Bearer token required in Authorization header.
     """
-    # Create new bakery instance
-    # Map camelCase fields to snake_case for database
     bakery = Bakery(
         name=bakery_data.name,
-        zip_code=bakery_data.zipCode,
-        street_name=bakery_data.streetName,
-        street_number=bakery_data.streetNumber,
-        image_url=bakery_data.imageUrl,
-        website_url=bakery_data.websiteUrl,
+        zip_code=bakery_data.zip_code,
+        street_name=bakery_data.street_name,
+        street_number=bakery_data.street_number,
+        image_url=bakery_data.image_url,
+        website_url=bakery_data.website_url,
     )
 
     db.add(bakery)
@@ -280,22 +278,10 @@ async def update_bakery(
     if not bakery:
         raise HTTPException(status_code=404, detail="Bakery not found")
 
-    # Update only provided fields
+    # Update only provided fields (already snake_case to match ORM)
     update_data = bakery_data.model_dump(exclude_unset=True)
-
-    # Map camelCase to snake_case
-    field_mapping = {
-        "name": "name",
-        "zipCode": "zip_code",
-        "streetName": "street_name",
-        "streetNumber": "street_number",
-        "imageUrl": "image_url",
-        "websiteUrl": "website_url",
-    }
-
     for field_name, value in update_data.items():
-        db_field = field_mapping.get(field_name, field_name)
-        setattr(bakery, db_field, value)
+        setattr(bakery, field_name, value)
 
     db.commit()
     db.refresh(bakery)
