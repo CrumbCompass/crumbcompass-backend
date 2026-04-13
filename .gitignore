@@ -38,3 +38,6 @@ migrations/versions/__pycache__/
 # Secrets / local config
 *.backup
 DIRECTORY_UPDATES.md
+
+# Logs
+logs/
