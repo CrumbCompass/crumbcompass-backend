@@ -3,7 +3,8 @@ Pydantic schemas for Category and Subcategory models
 """
 from datetime import datetime
 from typing import Optional, List
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, AliasGenerator
+from pydantic.alias_generators import to_snake
 
 
 # ============================================================
@@ -89,7 +90,13 @@ class SubcategoryInDB(SubcategoryBase):
     created_at: datetime
     updated_at: datetime
 
-    model_config = ConfigDict(from_attributes=True)
+    # categoryId is camelCase but the ORM column is category_id.
+    # Read attributes via a snake_case validation alias.
+    model_config = ConfigDict(
+        from_attributes=True,
+        populate_by_name=True,
+        alias_generator=AliasGenerator(validation_alias=to_snake),
+    )
 
 
 class SubcategoryResponse(SubcategoryInDB):

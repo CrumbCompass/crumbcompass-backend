@@ -3,7 +3,8 @@ Pydantic schemas for Product model
 """
 from datetime import datetime
 from typing import Optional
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, AliasGenerator
+from pydantic.alias_generators import to_snake
 
 
 class ProductBase(BaseModel):
@@ -46,7 +47,14 @@ class ProductInDB(ProductBase):
     created_at: datetime
     updated_at: datetime
 
-    model_config = ConfigDict(from_attributes=True)
+    # Response fields are camelCase but the ORM columns are snake_case.
+    # Read attributes via a snake_case validation alias so from_attributes
+    # can pull bakery_id, image_url, average_rating, review_count, etc.
+    model_config = ConfigDict(
+        from_attributes=True,
+        populate_by_name=True,
+        alias_generator=AliasGenerator(validation_alias=to_snake),
+    )
 
 
 class ProductResponse(ProductInDB):

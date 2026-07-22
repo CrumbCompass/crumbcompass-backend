@@ -533,7 +533,7 @@ def get_bakery_reviews_legacy(
     Legacy endpoint for backwards compatibility
     Redirects to GET /reviews/bakery/bakery/{bakery_id}
     """
-    return get_bakery_reviews(bakery_id, skip, limit, db)
+    return get_bakery_reviews_by_bakery(bakery_id, db)
 
 
 @router.get("/bakeryreviews/user/{user_id}", response_model=List[BakeryReviewResponse], include_in_schema=False)
@@ -547,7 +547,7 @@ def get_bakery_reviews_by_user_legacy(
     Legacy endpoint for backwards compatibility
     Redirects to GET /reviews/bakery/user/{user_id}
     """
-    return get_bakery_reviews_by_user(user_id, skip, limit, db)
+    return get_bakery_reviews_by_user(user_id, db)
 
 
 # Bakery review legacy CUD aliases
@@ -616,7 +616,7 @@ def get_product_reviews_legacy(
     Legacy endpoint for backwards compatibility
     Redirects to GET /reviews/product/product/{product_id}
     """
-    return get_product_reviews(product_id, skip, limit, db)
+    return get_product_reviews_by_product(product_id, db)
 
 
 @router.get("/productreviews/user/{user_id}", response_model=List[ProductReviewResponse], include_in_schema=False)
@@ -630,7 +630,7 @@ def get_product_reviews_by_user_legacy(
     Legacy endpoint for backwards compatibility
     Redirects to GET /reviews/product/user/{user_id}
     """
-    return get_product_reviews_by_user(user_id, skip, limit, db)
+    return get_product_reviews_by_user(user_id, db)
 
 
 # Product review legacy CUD aliases

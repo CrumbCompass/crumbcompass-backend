@@ -3,7 +3,26 @@ Pydantic schemas for BakeryReview and ProductReview models
 """
 from datetime import datetime
 from typing import Optional
-from pydantic import BaseModel, Field, field_validator, ConfigDict
+from pydantic import (
+    BaseModel,
+    Field,
+    field_validator,
+    ConfigDict,
+    AliasGenerator,
+    AliasChoices,
+    AliasPath,
+)
+from pydantic.alias_generators import to_snake
+
+
+# Response fields are camelCase but the ORM columns are snake_case. Read
+# attributes through a snake_case validation alias so from_attributes can pull
+# overall_rating, bakery_id, service_rating, and so on off the ORM instance.
+_REVIEW_FROM_ORM = ConfigDict(
+    from_attributes=True,
+    populate_by_name=True,
+    alias_generator=AliasGenerator(validation_alias=to_snake),
+)
 
 
 # ============================================================
@@ -53,7 +72,7 @@ class BakeryReviewInDB(BakeryReviewBase):
     created_at: datetime
     updated_at: datetime
 
-    model_config = ConfigDict(from_attributes=True)
+    model_config = _REVIEW_FROM_ORM
 
 
 class BakeryReviewResponse(BakeryReviewInDB):
@@ -62,15 +81,20 @@ class BakeryReviewResponse(BakeryReviewInDB):
     Includes optional computed fields and nested relationships
     """
 
-    # Computed/virtual fields for frontend convenience
-    username: Optional[str] = Field(None, description="Username of reviewer")
-    bakery_name: Optional[str] = Field(None, description="Name of bakery")
+    # Computed/virtual fields for frontend convenience. Pulled from the loaded
+    # user and bakery relationships via a nested alias path.
+    username: Optional[str] = Field(
+        None,
+        validation_alias=AliasChoices("username", AliasPath("user", "username")),
+        description="Username of reviewer",
+    )
+    bakery_name: Optional[str] = Field(
+        None,
+        validation_alias=AliasChoices("bakery_name", AliasPath("bakery", "name")),
+        description="Name of bakery",
+    )
 
-    # Optional nested relationships (uncomment when schemas are ready)
-    # user: Optional['UserBase'] = None
-    # bakery: Optional['BakeryBase'] = None
-
-    model_config = ConfigDict(from_attributes=True)
+    model_config = _REVIEW_FROM_ORM
 
 
 # ============================================================
@@ -118,7 +142,7 @@ class ProductReviewInDB(ProductReviewBase):
     created_at: datetime
     updated_at: datetime
 
-    model_config = ConfigDict(from_attributes=True)
+    model_config = _REVIEW_FROM_ORM
 
 
 class ProductReviewResponse(ProductReviewInDB):
@@ -127,12 +151,17 @@ class ProductReviewResponse(ProductReviewInDB):
     Includes optional computed fields and nested relationships
     """
 
-    # Computed/virtual fields for frontend convenience
-    username: Optional[str] = Field(None, description="Username of reviewer")
-    product_name: Optional[str] = Field(None, description="Name of product")
+    # Computed/virtual fields for frontend convenience. Pulled from the loaded
+    # user and product relationships via a nested alias path.
+    username: Optional[str] = Field(
+        None,
+        validation_alias=AliasChoices("username", AliasPath("user", "username")),
+        description="Username of reviewer",
+    )
+    product_name: Optional[str] = Field(
+        None,
+        validation_alias=AliasChoices("product_name", AliasPath("product", "name")),
+        description="Name of product",
+    )
 
-    # Optional nested relationships (uncomment when schemas are ready)
-    # user: Optional['UserBase'] = None
-    # product: Optional['ProductBase'] = None
-
-    model_config = ConfigDict(from_attributes=True)
+    model_config = _REVIEW_FROM_ORM
