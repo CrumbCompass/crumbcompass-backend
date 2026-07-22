@@ -258,7 +258,7 @@ def cached(ttl: int = 300, key_prefix: Optional[str] = None):
             try:
                 cache_value = json.dumps(result) if not isinstance(result, str) else result
                 cache.set(cache_key, cache_value, ttl=ttl)
-            except (TypeError, json.JSONEncodeError):
+            except (TypeError, ValueError):
                 # If result is not JSON serializable, don't cache
                 pass
 
@@ -313,7 +313,7 @@ def cache_endpoint(ttl: int = 300):
             try:
                 cache_value = json.dumps(result) if not isinstance(result, str) else result
                 cache.set(cache_key, cache_value, ttl=ttl)
-            except (TypeError, json.JSONEncodeError):
+            except (TypeError, ValueError):
                 # If result is not JSON serializable, don't cache
                 pass
 
