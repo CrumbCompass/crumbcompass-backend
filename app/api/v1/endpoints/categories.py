@@ -5,6 +5,7 @@ Handles both categories and subcategories for product organization.
 """
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
@@ -22,6 +23,15 @@ from app.core.security import get_current_admin_user
 from app.utils.caching import cache_endpoint, invalidate_model_cache
 
 router = APIRouter()
+
+
+def _commit_or_409(db: Session, detail: str) -> None:
+    """Commit, turning a unique-name violation into 409 Conflict instead of a 500."""
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail)
 
 
 # ============================================================
@@ -83,7 +93,7 @@ async def create_category(
     category = Category(name=category_data.name)
 
     db.add(category)
-    db.commit()
+    _commit_or_409(db, f"A category named '{category_data.name}' already exists")
     db.refresh(category)
 
     # Invalidate category cache after creation
@@ -115,7 +125,7 @@ async def update_category(
     if category_data.name is not None:
         category.name = category_data.name
 
-    db.commit()
+    _commit_or_409(db, f"A category named '{category_data.name}' already exists")
     db.refresh(category)
 
     # Invalidate category cache after update
@@ -246,7 +256,7 @@ async def create_subcategory(
     )
 
     db.add(subcategory)
-    db.commit()
+    _commit_or_409(db, f"A subcategory named '{subcategory_data.name}' already exists in this category")
     db.refresh(subcategory)
 
     # Invalidate subcategory cache after creation
@@ -289,7 +299,7 @@ async def update_subcategory(
     if "name" in update_data:
         subcategory.name = update_data["name"]
 
-    db.commit()
+    _commit_or_409(db, "A subcategory with that name already exists in this category")
     db.refresh(subcategory)
 
     # Invalidate subcategory cache after update

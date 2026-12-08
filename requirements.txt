@@ -22,6 +22,7 @@ redis==5.2.1
 
 # Password Hashing (if needed for local auth)
 passlib[bcrypt]==1.7.4
+bcrypt>=4.0,<5  # passlib 1.7.4 breaks with bcrypt 5.x (seed script crashes)
 
 # Utilities
 python-dotenv==1.0.1
