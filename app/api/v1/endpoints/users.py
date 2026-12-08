@@ -188,9 +188,9 @@ async def change_password(
     Requires authentication and ownership.
     Updates the password in Supabase (not stored locally).
 
-    Note: The current password is not verified here because Supabase
-    handles password verification through the authentication token.
-    Only authenticated users with valid tokens can change their password.
+    Body: `{"current_password": "...", "new_password": "..."}` (new: min 8 characters).
+    The current password is checked with Supabase before the change, so a
+    stolen access token alone cannot change the password.
 
     Authentication: Bearer token required. Users can only change their own password.
     """
@@ -208,21 +208,25 @@ async def change_password(
             detail="Not authorized to change this password"
         )
 
-    # Validate new password
-    if not password_data.newPassword or len(password_data.newPassword) < 6:
+    # Length rules come from PasswordChange (new_password: min 8 characters).
+    if password_data.new_password == password_data.current_password:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="New password must be at least 6 characters long"
+            detail="New password must be different from the current password"
+        )
+
+    # A valid token alone is not enough to change the password: confirm the current one.
+    if not await auth_client.verify_password(current_user.email, password_data.current_password):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Current password is incorrect"
         )
 
     try:
-        # Extract the access token from the Bearer authentication header
-        access_token = credentials.credentials
-
-        # Update password in Supabase using the authenticated user's token
-        result = await auth_client.update_password(
-            token=access_token,
-            new_password=password_data.newPassword
+        # Update the password of the user who owns this access token (no shared session)
+        await auth_client.update_password(
+            token=credentials.credentials,
+            new_password=password_data.new_password
         )
 
         return {
