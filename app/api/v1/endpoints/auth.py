@@ -60,7 +60,7 @@ async def register(
         email=user_data.email,
         password="",  # Empty - managed by Supabase
         profile_picture=user_data.profilePicture or 1,
-        is_admin=user_data.isAdmin or False,
+        is_admin=False,  # never taken from the request
     )
 
     db.add(new_user)
