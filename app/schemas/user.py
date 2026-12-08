@@ -25,7 +25,6 @@ class UserCreate(BaseModel):
     email: EmailStr
     password: str = Field(..., min_length=8, description="User password (min 8 characters)")
     profilePicture: Optional[int] = Field(1)
-    isAdmin: bool = Field(False)
 
 
 class UserLogin(BaseModel):

@@ -61,6 +61,7 @@ def get_top_rated_products(
     return top_products
 
 
+@router.get("", response_model=List[ProductResponse], include_in_schema=False)
 @router.get("/", response_model=List[ProductResponse])
 def get_products(
     skip: int = Query(0, ge=0, description="Number of products to skip"),
@@ -74,6 +75,34 @@ def get_products(
     - **limit**: Maximum number of records to return (max 100)
     """
     products = db.query(Product).order_by(Product.name).offset(skip).limit(limit).all()
+
+    # Enhance products with rating information
+    for product in products:
+        stats = _get_product_stats(db, product.id)
+        product.average_rating = stats.get("average_rating", 0.0)
+        product.review_count = stats.get("review_count", 0)
+
+    return products
+
+
+@router.get("/search/", response_model=List[ProductResponse])
+def search_products(
+    q: str = Query(..., min_length=2, description="Search term (minimum 2 characters)"),
+    db: Session = Depends(get_db),
+):
+    """
+    Search products by name
+
+    - **q**: Search term (case-insensitive, minimum 2 characters)
+
+    Returns all products matching the search term in their name.
+    """
+    products = (
+        db.query(Product)
+        .filter(Product.name.ilike(f"%{q}%"))
+        .order_by(Product.name)
+        .all()
+    )
 
     # Enhance products with rating information
     for product in products:
@@ -222,34 +251,7 @@ async def get_products_by_subcategory(
     return products
 
 
-@router.get("/search/", response_model=List[ProductResponse])
-def search_products(
-    q: str = Query(..., min_length=2, description="Search term (minimum 2 characters)"),
-    db: Session = Depends(get_db),
-):
-    """
-    Search products by name
-
-    - **q**: Search term (case-insensitive, minimum 2 characters)
-
-    Returns all products matching the search term in their name.
-    """
-    products = (
-        db.query(Product)
-        .filter(Product.name.ilike(f"%{q}%"))
-        .order_by(Product.name)
-        .all()
-    )
-
-    # Enhance products with rating information
-    for product in products:
-        stats = _get_product_stats(db, product.id)
-        product.average_rating = stats.get("average_rating", 0.0)
-        product.review_count = stats.get("review_count", 0)
-
-    return products
-
-
+@router.post("", response_model=ProductResponse, status_code=status.HTTP_201_CREATED, include_in_schema=False)
 @router.post("/", response_model=ProductResponse, status_code=status.HTTP_201_CREATED)
 async def create_product(
     product_data: ProductCreate,
@@ -409,55 +411,6 @@ async def delete_product(
 
     return None
 
-
-# ============================================================
-# Backwards Compatibility Aliases
-# ============================================================
-
-
-@router.post("/create", response_model=ProductResponse, status_code=status.HTTP_201_CREATED, include_in_schema=False)
-async def create_product_legacy(
-    product_data: ProductCreate,
-    db: Session = Depends(get_db),
-    admin: User = Depends(get_current_admin_user),
-):
-    """
-    Legacy endpoint for backwards compatibility
-    Redirects to POST /products/
-    """
-    return await create_product(product_data, db, admin)
-
-
-@router.patch("/update/{product_id}", response_model=ProductResponse, include_in_schema=False)
-async def update_product_legacy(
-    product_id: int,
-    product_data: ProductUpdate,
-    db: Session = Depends(get_db),
-    admin: User = Depends(get_current_admin_user),
-):
-    """
-    Legacy endpoint for backwards compatibility
-    Redirects to PATCH /products/{product_id}
-    """
-    return await update_product(product_id, product_data, db, admin)
-
-
-@router.delete("/delete/{product_id}", status_code=status.HTTP_204_NO_CONTENT, include_in_schema=False)
-async def delete_product_legacy(
-    product_id: int,
-    db: Session = Depends(get_db),
-    admin: User = Depends(get_current_admin_user),
-):
-    """
-    Legacy endpoint for backwards compatibility
-    Redirects to DELETE /products/{product_id}
-    """
-    return await delete_product(product_id, db, admin)
-
-
-# ============================================================
-# Helper Functions
-# ============================================================
 
 def _get_product_stats(db: Session, product_id: int) -> dict:
     """

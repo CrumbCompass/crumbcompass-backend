@@ -58,6 +58,7 @@ def get_top_rated_bakeries(
     return top_bakeries
 
 
+@router.get("", response_model=List[BakeryResponse], include_in_schema=False)
 @router.get("/", response_model=List[BakeryResponse])
 def get_bakeries(
     skip: int = Query(0, ge=0, description="Number of bakeries to skip"),
@@ -227,6 +228,7 @@ def get_bakery(
     return bakery
 
 
+@router.post("", response_model=BakeryResponse, status_code=201, include_in_schema=False)
 @router.post("/", response_model=BakeryResponse, status_code=201)
 async def create_bakery(
     bakery_data: BakeryCreate,
@@ -314,68 +316,6 @@ async def delete_bakery(
 
     return None
 
-
-# ============================================================
-# Backwards Compatibility Aliases
-# ============================================================
-
-
-@router.post("/create", response_model=BakeryResponse, status_code=201, include_in_schema=False)
-async def create_bakery_legacy(
-    bakery_data: BakeryCreate,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_admin_user),
-):
-    """
-    Legacy endpoint for backwards compatibility
-    Redirects to POST /bakeries/
-    """
-    return await create_bakery(bakery_data, db, current_user)
-
-
-@router.patch("/update/{bakery_id}", response_model=BakeryResponse, include_in_schema=False)
-async def update_bakery_legacy(
-    bakery_id: int,
-    bakery_data: BakeryUpdate,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_admin_user),
-):
-    """
-    Legacy endpoint for backwards compatibility
-    Redirects to PATCH /bakeries/{bakery_id}
-    """
-    return await update_bakery(bakery_id, bakery_data, db, current_user)
-
-
-@router.delete("/delete/{bakery_id}", status_code=204, include_in_schema=False)
-async def delete_bakery_legacy(
-    bakery_id: int,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_admin_user),
-):
-    """
-    Legacy endpoint for backwards compatibility
-    Redirects to DELETE /bakeries/{bakery_id}
-    """
-    return await delete_bakery(bakery_id, db, current_user)
-
-
-@router.get("/search", response_model=List[BakeryResponse], include_in_schema=False)
-def search_bakeries_legacy(
-    q: str = Query(..., min_length=2, description="Search term"),
-    db: Session = Depends(get_db),
-):
-    """
-    Legacy endpoint for backwards compatibility
-    Flask uses /bakeries/search?q=term
-    Redirects to GET /bakeries/?search=term
-    """
-    return get_bakeries(skip=0, limit=100, zip_code=None, search=q, db=db)
-
-
-# ============================================================
-# Helper Functions
-# ============================================================
 
 def _get_bakery_stats(db: Session, bakery_id: int) -> dict:
     """
