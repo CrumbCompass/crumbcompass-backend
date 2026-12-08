@@ -19,7 +19,8 @@ FastAPI backend for the CrumbCompass bakery review system.
 - [x] Caching infrastructure (Redis + in-memory fallback)
 - [x] Validators utility module
 - [x] Structured logging with file rotation
-- [x] Backwards compatibility aliases
+- [x] Flask-era URL aliases removed (web calls `/api/v1` directly)
+- [x] Test suite (pytest, SQLite, no network)
 - [x] Auto-generated API documentation
 
 ---
@@ -233,8 +234,21 @@ without the trailing slash (`/api/v1/bakeries` and `/api/v1/bakeries/`), so no r
 ### Run Tests
 
 ```bash
-pytest
+pip install -r requirements.txt
+pytest            # ~50 tests, about 4 seconds
 ```
+
+How the suite works (`tests/`):
+
+- Runs against a throwaway SQLite file seeded by `scripts/seed_local.py` before every test.
+  `tests/conftest.py` sets `DATABASE_URL` to SQLite **before** the app is imported and asserts it,
+  so the real database in `.env` is never touched. No `.env`, network or Supabase needed.
+- Supabase is replaced by a FastAPI dependency override. Use the `as_user` or `as_admin` fixtures
+  to call routes as a logged-in user (`maja.l@example.dk`) or an admin (`admin@example.dk`).
+- Every route the web client calls should have a test. Add one with each fix.
+
+> Never run `scripts/seed_local.py` against the real database: it drops every table.
+> Locally, always use `DATABASE_URL=sqlite:///./local.db python -m scripts.seed_local`.
 
 ### Run with Coverage
 
