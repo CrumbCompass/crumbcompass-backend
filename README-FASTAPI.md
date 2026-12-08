@@ -147,11 +147,10 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 7. ✅ **Dependency Injection** - Clean, testable code
 8. ✅ **Performance** - Redis caching with fallback
 
-### Backwards Compatibility
-All legacy Flask endpoints still work via aliases:
-- `/bakeries/create` → `/api/v1/bakeries/`
-- `/bakeries/update/{id}` → `/api/v1/bakeries/{id}`
-- `/bakeryreviews/*` → `/api/v1/reviews/bakery/*`
+### No Flask-era aliases
+The old Flask URLs (`/bakeries/create`, `/bakeryreviews/*`, ...) have been removed.
+All clients call the `/api/v1` routes listed below. Collection routes also answer
+without the trailing slash (`/api/v1/bakeries` and `/api/v1/bakeries/`), so no redirect occurs.
 
 **See [COMPLETE_MISSING_FEATURES.md](COMPLETE_MISSING_FEATURES.md) for detailed comparison**
 
@@ -218,7 +217,6 @@ All legacy Flask endpoints still work via aliases:
 - `POST /api/v1/categories/subcategories` - Create subcategory (admin)
 - `PATCH /api/v1/categories/subcategories/{id}` - Update subcategory (admin)
 - `DELETE /api/v1/categories/subcategories/{id}` - Delete subcategory (admin)
-- Plus 3 legacy compatibility aliases
 
 ### Users (9 endpoints)
 - `GET /api/v1/users/` - List all users (admin)
@@ -227,7 +225,6 @@ All legacy Flask endpoints still work via aliases:
 - `PATCH /api/v1/users/{user_id}` - Update user (owner/admin)
 - `DELETE /api/v1/users/{user_id}` - Delete user (owner/admin)
 - `POST /api/v1/users/{user_id}/change-password` - Change password (owner)
-- Plus 3 legacy compatibility aliases
 
 ---
 

@@ -28,6 +28,7 @@ router = APIRouter()
 # Category Endpoints
 # ============================================================
 
+@router.get("", response_model=List[CategoryResponse], include_in_schema=False)
 @router.get("/", response_model=List[CategoryResponse])
 @cache_endpoint(ttl=60)
 async def get_categories(
@@ -64,6 +65,7 @@ async def get_category(
     return category
 
 
+@router.post("", response_model=CategoryResponse, status_code=status.HTTP_201_CREATED, include_in_schema=False)
 @router.post("/", response_model=CategoryResponse, status_code=status.HTTP_201_CREATED)
 async def create_category(
     category_data: CategoryCreate,
@@ -169,19 +171,6 @@ async def get_all_subcategories(
     """
     subcategories = db.query(Subcategory).order_by(Subcategory.name).all()
     return subcategories
-
-
-@router.get("/subcategories", response_model=List[SubcategoryResponse], include_in_schema=False)
-@cache_endpoint(ttl=60)
-async def get_all_subcategories_legacy(
-    request: Request,
-    db: Session = Depends(get_db),
-):
-    """
-    Legacy endpoint for backwards compatibility
-    Redirects to GET /categories/subcategories/all
-    """
-    return await get_all_subcategories(request, db)
 
 
 @router.get("/{category_id}/subcategories", response_model=List[SubcategoryResponse])
@@ -334,89 +323,3 @@ async def delete_subcategory(
     invalidate_model_cache("subcategory")
 
     return None
-
-
-# ============================================================
-# Backwards Compatibility Aliases
-# ============================================================
-
-# Category aliases
-@router.post("/create", response_model=CategoryResponse, status_code=status.HTTP_201_CREATED, include_in_schema=False)
-async def create_category_legacy(
-    category_data: CategoryCreate,
-    db: Session = Depends(get_db),
-    admin: User = Depends(get_current_admin_user),
-):
-    """
-    Legacy endpoint for backwards compatibility
-    Redirects to POST /categories/
-    """
-    return await create_category(category_data, db, admin)
-
-
-@router.patch("/update/{category_id}", response_model=CategoryResponse, include_in_schema=False)
-async def update_category_legacy(
-    category_id: int,
-    category_data: CategoryUpdate,
-    db: Session = Depends(get_db),
-    admin: User = Depends(get_current_admin_user),
-):
-    """
-    Legacy endpoint for backwards compatibility
-    Redirects to PATCH /categories/{category_id}
-    """
-    return await update_category(category_id, category_data, db, admin)
-
-
-@router.delete("/delete/{category_id}", status_code=status.HTTP_204_NO_CONTENT, include_in_schema=False)
-async def delete_category_legacy(
-    category_id: int,
-    db: Session = Depends(get_db),
-    admin: User = Depends(get_current_admin_user),
-):
-    """
-    Legacy endpoint for backwards compatibility
-    Redirects to DELETE /categories/{category_id}
-    """
-    return await delete_category(category_id, db, admin)
-
-
-# Subcategory aliases
-@router.post("/subcategories/create", response_model=SubcategoryResponse, status_code=status.HTTP_201_CREATED, include_in_schema=False)
-async def create_subcategory_legacy(
-    subcategory_data: SubcategoryCreate,
-    db: Session = Depends(get_db),
-    admin: User = Depends(get_current_admin_user),
-):
-    """
-    Legacy endpoint for backwards compatibility
-    Redirects to POST /categories/subcategories
-    """
-    return await create_subcategory(subcategory_data, db, admin)
-
-
-@router.patch("/subcategories/update/{subcategory_id}", response_model=SubcategoryResponse, include_in_schema=False)
-async def update_subcategory_legacy(
-    subcategory_id: int,
-    subcategory_data: SubcategoryUpdate,
-    db: Session = Depends(get_db),
-    admin: User = Depends(get_current_admin_user),
-):
-    """
-    Legacy endpoint for backwards compatibility
-    Redirects to PATCH /categories/subcategories/{subcategory_id}
-    """
-    return await update_subcategory(subcategory_id, subcategory_data, db, admin)
-
-
-@router.delete("/subcategories/delete/{subcategory_id}", status_code=status.HTTP_204_NO_CONTENT, include_in_schema=False)
-async def delete_subcategory_legacy(
-    subcategory_id: int,
-    db: Session = Depends(get_db),
-    admin: User = Depends(get_current_admin_user),
-):
-    """
-    Legacy endpoint for backwards compatibility
-    Redirects to DELETE /categories/subcategories/{subcategory_id}
-    """
-    return await delete_subcategory(subcategory_id, db, admin)
