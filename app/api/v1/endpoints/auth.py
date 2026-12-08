@@ -4,11 +4,19 @@ Authentication endpoints for CrumbCompass API
 Production-ready implementation using Supabase Auth.
 """
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
+from app.core.config import settings
 from app.core.security import auth_client, get_current_user
-from app.schemas.user import UserCreate, UserLogin, UserResponse
+from app.schemas.user import (
+    UserCreate,
+    UserLogin,
+    UserResponse,
+    RefreshRequest,
+    ForgotPasswordRequest,
+)
 from app.models.user_models import User
 
 router = APIRouter()
@@ -159,19 +167,19 @@ async def get_profile(
 
 @router.post("/logout")
 async def logout(
+    credentials: HTTPAuthorizationCredentials = Depends(HTTPBearer()),
     current_user: User = Depends(get_current_user),
 ):
     """
     Logout current user
 
-    Invalidates the current session in Supabase Auth.
+    Revokes this session (and its refresh token) in Supabase Auth.
     The frontend should also clear stored tokens.
 
     Requires:
     - Valid JWT access token in Authorization header
     """
-    # Note: Supabase handles token invalidation
-    # Frontend should clear tokens from storage
+    await auth_client.sign_out(credentials.credentials)
     return {
         "message": "Logged out successfully"
     }
@@ -182,38 +190,30 @@ async def logout(
 # ============================================================
 
 @router.post("/refresh")
-async def refresh_token(
-    refresh_token: str,
-):
+async def refresh_token(body: RefreshRequest):
     """
     Refresh access token using refresh token
 
-    When the access token expires, use this endpoint to get a new one
-    without requiring the user to log in again.
-
-    Note: This requires Supabase client-side implementation.
-    Typically handled by Supabase SDK on the frontend.
+    Body: `{"refresh_token": "..."}` (what the web client's api.js sends).
+    Returns a new `access_token` and `refresh_token`; Supabase rotates refresh
+    tokens, so the client must store the new one. 401 if the refresh token is
+    invalid, expired or already used.
     """
-    raise HTTPException(
-        status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        detail="Token refresh should be handled by Supabase SDK on the frontend"
-    )
+    return await auth_client.refresh_session(body.refresh_token)
 
 
 @router.post("/forgot-password")
-async def forgot_password(
-    email: str,
-):
+async def forgot_password(body: ForgotPasswordRequest):
     """
     Request password reset email
 
-    Sends a password reset link to the user's email.
-    The link will direct them to reset their password through Supabase.
-
-    Note: This requires Supabase email configuration.
-    Typically handled by Supabase SDK on the frontend.
+    Body: `{"email": "..."}`. Always answers 200 with the same message, so the
+    endpoint cannot be used to find out which emails are registered.
+    The email links to PASSWORD_RESET_REDIRECT_URL when it is set.
     """
-    raise HTTPException(
-        status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        detail="Password reset should be handled by Supabase SDK on the frontend"
+    await auth_client.send_password_reset(
+        body.email, redirect_to=settings.PASSWORD_RESET_REDIRECT_URL or None
     )
+    return {
+        "message": "If an account exists for that email, a password reset link has been sent."
+    }
