@@ -15,7 +15,6 @@ psycopg2-binary==2.9.10  # PostgreSQL driver
 greenlet==3.2.1
 
 # Authentication (Supabase)
-supabase==2.28.0
 
 # Caching
 redis==5.2.1

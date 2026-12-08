@@ -3,6 +3,7 @@ FastAPI Configuration using Pydantic Settings
 """
 from typing import List
 from functools import lru_cache
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -20,9 +21,15 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "sqlite:///./test.db"  # Default for development
 
     # Supabase Authentication
-    # Get these from Supabase Dashboard -> Settings -> API
+    # Get these from Supabase Dashboard -> Settings -> API Keys
     SUPABASE_URL: str = ""
+    # Publishable key (sb_publishable_...). The legacy anon key (eyJ...) still works until end of 2026.
     SUPABASE_KEY: str = ""
+    # Secret key (sb_secret_...), server-side only; needed for admin user creation (C-1).
+    # SUPABASE_SERVICE_ROLE_KEY is read too, for a legacy service_role key.
+    SUPABASE_SECRET_KEY: str = Field(
+        default="", validation_alias=AliasChoices("SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY")
+    )
     # Where Supabase's password reset email sends the user (a page on the web client).
     # Must also be listed under Supabase Dashboard -> Auth -> URL Configuration -> Redirect URLs.
     PASSWORD_RESET_REDIRECT_URL: str = ""

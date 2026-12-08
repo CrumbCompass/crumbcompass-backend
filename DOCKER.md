@@ -35,7 +35,7 @@ nano .env
 Required variables in `.env`:
 - `DATABASE_URL` - Supabase PostgreSQL connection string
 - `SUPABASE_URL` - Your Supabase project URL
-- `SUPABASE_KEY` - Supabase anon key
+- `SUPABASE_KEY` - Supabase publishable key (`sb_publishable_...`)
 - `SECRET_KEY` - Random secret for JWT signing
 
 ### 2. Build and Run
@@ -139,7 +139,7 @@ See `.env.example` for all available variables.
 **Required**:
 - `DATABASE_URL` - PostgreSQL connection
 - `SUPABASE_URL` - Supabase project URL
-- `SUPABASE_KEY` - Supabase anon key
+- `SUPABASE_KEY` - Supabase publishable key (`sb_publishable_...`)
 
 **Optional**:
 - `REDIS_URL` - Redis connection (defaults to redis://redis:6379/0)
