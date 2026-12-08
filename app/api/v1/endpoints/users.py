@@ -16,6 +16,7 @@ from app.core.security import get_current_user, get_current_admin_user
 router = APIRouter()
 
 
+@router.get("", response_model=List[UserResponse], include_in_schema=False)
 @router.get("/", response_model=List[UserResponse])
 async def get_users(
     skip: int = Query(0, ge=0),
@@ -236,48 +237,3 @@ async def change_password(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Password change failed: {str(e)}"
         )
-
-
-# ============================================================
-# Backwards Compatibility Aliases
-# ============================================================
-
-@router.patch("/update/{user_id}", response_model=UserResponse, include_in_schema=False)
-async def update_user_legacy(
-    user_id: int,
-    user_data: UserUpdate,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    """
-    Legacy endpoint for backwards compatibility
-    Redirects to PATCH /users/{user_id}
-    """
-    return await update_user(user_id, user_data, db, current_user)
-
-
-@router.delete("/delete/{user_id}", status_code=status.HTTP_204_NO_CONTENT, include_in_schema=False)
-async def delete_user_legacy(
-    user_id: int,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    """
-    Legacy endpoint for backwards compatibility
-    Redirects to DELETE /users/{user_id}
-    """
-    return await delete_user(user_id, db, current_user)
-
-
-@router.post("/change-password/{user_id}", status_code=status.HTTP_200_OK, include_in_schema=False)
-async def change_password_legacy(
-    user_id: int,
-    password_data: PasswordChange,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    """
-    Legacy endpoint for backwards compatibility
-    Redirects to POST /users/{user_id}/change-password
-    """
-    return await change_password(user_id, password_data, db, current_user)
