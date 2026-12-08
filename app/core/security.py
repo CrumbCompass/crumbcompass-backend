@@ -8,13 +8,6 @@ from fastapi import HTTPException, status, Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 
-try:
-    from supabase import create_client, Client, ClientOptions
-    SUPABASE_AVAILABLE = True
-except ImportError:
-    SUPABASE_AVAILABLE = False
-    print("Warning: supabase package not installed. Run: pip install supabase")
-
 from app.core.config import settings
 from app.api.deps import get_db
 from app.models.user_models import User
@@ -26,48 +19,33 @@ security = HTTPBearer()
 
 class SupabaseAuth:
     """
-    Supabase authentication client wrapper.
+    Supabase Auth (GoTrue) client over its REST API, /auth/v1.
 
-    Concurrency rule (C-4): a supabase-py client stores the session of whoever
-    last signed in on it. Sharing one client across requests therefore lets one
-    user's sign-in, sign-out or password change act on another user's session.
-    So:
-    - the shared client is only used for stateless calls (get_user(token)),
-      and is created with persist_session=False;
-    - sign-in and sign-up use a fresh client per call;
-    - session calls (password change, sign-out, refresh, reset email) go
-      straight to the GoTrue REST API with the caller's own token.
+    Concurrency rule (C-4): nothing is stored between calls. Every request
+    carries the caller's own access token, so one user's sign-in, sign-out or
+    password change can never act on another user's session.
+
+    API keys: the project key goes only in the `apikey` header. The user's
+    access token, when there is one, goes in `Authorization`. This works with
+    the new publishable/secret keys (sb_publishable_..., sb_secret_...), which
+    Supabase rejects in `Authorization`, and with the legacy anon key.
     """
 
     def __init__(self):
-        """Initialize Supabase client"""
-        self.supabase_url = settings.SUPABASE_URL
+        self.supabase_url = settings.SUPABASE_URL.rstrip("/")
         self.supabase_key = settings.SUPABASE_KEY
-        self._client: Optional[Client] = None
+        if self.configured:
+            kind = "legacy JWT" if self.supabase_key.startswith("eyJ") else "publishable/secret"
+            print(f"✅ Supabase Auth configured ({kind} key)")
+            if kind == "legacy JWT":
+                print("⚠️  Legacy Supabase keys stop working at the end of 2026; switch SUPABASE_KEY to sb_publishable_...")
 
-        # Initialize client on instantiation
-        if SUPABASE_AVAILABLE and self.supabase_url and self.supabase_key:
-            self.initialize_client()
-
-    def initialize_client(self):
-        """Initialize the shared, stateless Supabase client"""
-        try:
-            self._client = self._new_client()
-            print("✅ Supabase client initialized successfully")
-        except Exception as e:
-            print(f"⚠️  Could not initialize Supabase client: {e}")
-            print("Authentication endpoints will not work until Supabase is configured.")
-
-    def _new_client(self) -> "Client":
-        """A client that never keeps a session between calls."""
-        return create_client(
-            self.supabase_url,
-            self.supabase_key,
-            options=ClientOptions(persist_session=False, auto_refresh_token=False),
-        )
+    @property
+    def configured(self) -> bool:
+        return bool(self.supabase_url and self.supabase_key)
 
     def _require_configured(self) -> None:
-        if not self._client:
+        if not self.configured:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="Supabase authentication service not configured"
@@ -82,13 +60,21 @@ class SupabaseAuth:
         json: Optional[dict] = None,
         params: Optional[dict] = None,
     ) -> httpx.Response:
-        """Call the GoTrue REST API (/auth/v1) as the given user, without shared state."""
-        headers = {
-            "apikey": self.supabase_key,
-            "Authorization": f"Bearer {token or self.supabase_key}",
-        }
+        """Call the GoTrue REST API (/auth/v1), as the given user when a token is passed."""
+        headers = {"apikey": self.supabase_key}
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
         async with httpx.AsyncClient(base_url=f"{self.supabase_url}/auth/v1", timeout=10) as client:
             return await client.request(method, path, headers=headers, json=json, params=params)
+
+    async def _call(self, method: str, path: str, **kwargs) -> httpx.Response:
+        try:
+            return await self._auth_request(method, path, **kwargs)
+        except httpx.HTTPError as e:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=f"Authentication service unreachable: {e}"
+            )
 
     @staticmethod
     def _error_message(response: httpx.Response) -> str:
@@ -98,150 +84,101 @@ class SupabaseAuth:
             return response.text or f"HTTP {response.status_code}"
         return body.get("msg") or body.get("error_description") or body.get("message") or str(body)
 
+    @staticmethod
+    def _user_dict(user: dict) -> dict:
+        return {
+            "id": user.get("id"),
+            "email": user.get("email"),
+            "user_metadata": user.get("user_metadata") or {},
+        }
+
     async def verify_token(self, token: str) -> dict:
         """
-        Verify JWT token with Supabase and return user data.
-
-        Args:
-            token: JWT access token from Authorization header
-
-        Returns:
-            User data from Supabase
+        Verify an access token with Supabase and return the user it belongs to.
 
         Raises:
-            HTTPException: If token is invalid or expired
+            HTTPException 401: if the token is invalid or expired
         """
         self._require_configured()
 
-        try:
-            # Stateless: get_user(token) sends the token itself and stores nothing
-            response = self._client.auth.get_user(token)
-
-            if not response or not response.user:
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="Could not validate credentials",
-                    headers={"WWW-Authenticate": "Bearer"},
-                )
-
-            # Return user data
-            return {
-                "id": response.user.id,
-                "email": response.user.email,
-                "user_metadata": response.user.user_metadata or {},
-            }
-
-        except HTTPException:
-            raise
-        except Exception as e:
+        response = await self._call("GET", "/user", token=token)
+        if response.status_code >= 400:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail=f"Token validation failed: {str(e)}",
+                detail="Could not validate credentials",
                 headers={"WWW-Authenticate": "Bearer"},
             )
+        return self._user_dict(response.json())
 
     async def sign_up(self, email: str, password: str, user_metadata: dict = None) -> dict:
         """
         Register a new user with Supabase.
 
-        Args:
-            email: User's email address
-            password: User's password
-            user_metadata: Additional user metadata (username, etc.)
-
         Returns:
-            User data and session tokens
+            User data and session tokens (tokens are None while email confirmation is pending)
         """
         self._require_configured()
 
-        try:
-            # Fresh client: the new user's session must not stick to a shared client
-            response = self._new_client().auth.sign_up({
-                "email": email,
-                "password": password,
-                "options": {
-                    "data": user_metadata or {}
-                }
-            })
-
-            if not response or not response.user:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="User registration failed"
-                )
-
-            return {
-                "user": {
-                    "id": response.user.id,
-                    "email": response.user.email,
-                    "user_metadata": response.user.user_metadata or {},
-                },
-                "session": {
-                    "access_token": response.session.access_token if response.session else None,
-                    "refresh_token": response.session.refresh_token if response.session else None,
-                }
-            }
-
-        except HTTPException:
-            raise
-        except Exception as e:
-            # Handle specific Supabase errors
-            error_msg = str(e)
-            if "already registered" in error_msg.lower() or "already exists" in error_msg.lower():
+        response = await self._call(
+            "POST", "/signup",
+            json={"email": email, "password": password, "data": user_metadata or {}},
+        )
+        if response.status_code >= 400:
+            message = self._error_message(response)
+            if "already registered" in message.lower() or "already exists" in message.lower():
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
                     detail="Email already registered"
                 )
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Registration failed: {error_msg}"
+                detail=f"Registration failed: {message}"
             )
+
+        data = response.json()
+        # With email confirmation on, GoTrue returns the user itself and no session
+        user = data.get("user") or data
+        if not user.get("id"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="User registration failed"
+            )
+        return {
+            "user": self._user_dict(user),
+            "session": {
+                "access_token": data.get("access_token"),
+                "refresh_token": data.get("refresh_token"),
+            },
+        }
 
     async def sign_in(self, email: str, password: str) -> dict:
         """
         Sign in user with email and password.
-
-        Args:
-            email: User's email address
-            password: User's password
 
         Returns:
             Session tokens and user data
         """
         self._require_configured()
 
-        try:
-            # Fresh client: the session must not stick to a shared client
-            response = self._new_client().auth.sign_in_with_password({
-                "email": email,
-                "password": password
-            })
-
-            if not response or not response.user:
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="Invalid credentials"
-                )
-
-            return {
-                "user": {
-                    "id": response.user.id,
-                    "email": response.user.email,
-                    "user_metadata": response.user.user_metadata or {},
-                },
-                "session": {
-                    "access_token": response.session.access_token if response.session else None,
-                    "refresh_token": response.session.refresh_token if response.session else None,
-                }
-            }
-
-        except HTTPException:
-            raise
-        except Exception:
+        response = await self._call(
+            "POST", "/token",
+            params={"grant_type": "password"},
+            json={"email": email, "password": password},
+        )
+        if response.status_code >= 400:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid credentials"
             )
+
+        data = response.json()
+        return {
+            "user": self._user_dict(data.get("user") or {}),
+            "session": {
+                "access_token": data.get("access_token"),
+                "refresh_token": data.get("refresh_token"),
+            },
+        }
 
     async def verify_password(self, email: str, password: str) -> bool:
         """Check a user's current password without keeping the resulting session."""
