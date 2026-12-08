@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     # Get these from Supabase Dashboard -> Settings -> API
     SUPABASE_URL: str = ""
     SUPABASE_KEY: str = ""
+    # Where Supabase's password reset email sends the user (a page on the web client).
+    # Must also be listed under Supabase Dashboard -> Auth -> URL Configuration -> Redirect URLs.
+    PASSWORD_RESET_REDIRECT_URL: str = ""
 
     # CORS Configuration
     # Add frontend URLs that should be allowed to access the API

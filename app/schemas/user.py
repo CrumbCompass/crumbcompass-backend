@@ -35,8 +35,18 @@ class UserLogin(BaseModel):
 
 class PasswordChange(BaseModel):
     """Schema for changing a user's password"""
-    current_password: str = Field(..., min_length=8)
+    current_password: str = Field(..., min_length=1)
     new_password: str = Field(..., min_length=8)
+
+
+class RefreshRequest(BaseModel):
+    """Body for POST /auth/refresh"""
+    refresh_token: str = Field(..., min_length=1)
+
+
+class ForgotPasswordRequest(BaseModel):
+    """Body for POST /auth/forgot-password"""
+    email: EmailStr
 
 
 class UserUpdate(BaseModel):
