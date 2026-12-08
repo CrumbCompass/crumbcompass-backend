@@ -109,8 +109,8 @@ Required variables:
 ```env
 DATABASE_URL=postgresql://postgres:[PASSWORD]@db.[PROJECT-REF].supabase.co:5432/postgres
 SUPABASE_URL=https://[PROJECT-REF].supabase.co
-SUPABASE_KEY=[ANON-KEY]
-SUPABASE_JWT_SECRET=[JWT-SECRET]
+SUPABASE_KEY=[PUBLISHABLE-KEY, sb_publishable_...]
+SUPABASE_SECRET_KEY=[SECRET-KEY, sb_secret_..., server only]
 SECRET_KEY=[RANDOM-SECRET]
 BACKEND_CORS_ORIGINS=["http://localhost:5173"]
 ```
@@ -338,8 +338,8 @@ Uses **Supabase Auth** for:
 |----------|----------|-------------|---------|
 | `DATABASE_URL` | Yes | PostgreSQL connection | `postgresql://...` |
 | `SUPABASE_URL` | Yes | Supabase project URL | `https://xxx.supabase.co` |
-| `SUPABASE_KEY` | Yes | Supabase anon key | `eyJh...` |
-| `SUPABASE_JWT_SECRET` | Yes | JWT verification | From Supabase settings |
+| `SUPABASE_KEY` | Yes | Supabase publishable key (legacy anon key works until end of 2026) | `sb_publishable_...` |
+| `SUPABASE_SECRET_KEY` | For admin user creation | Supabase secret key, server only | `sb_secret_...` |
 | `SECRET_KEY` | Yes | App secret key | Random string |
 | `BACKEND_CORS_ORIGINS` | Yes | Allowed origins | `["http://localhost:5173"]` |
 | `REDIS_URL` | No | Redis cache URL | `redis://localhost:6379/0` |

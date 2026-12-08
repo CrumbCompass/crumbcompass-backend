@@ -19,45 +19,28 @@ class FakeGoTrue:
         self.calls = []
         self.responses = {}  # (method, path) -> (status, json)
         self.valid_passwords = {"maja.l@example.dk": "old-password"}
-        self.clients_created = 0
+        self.sign_ins = 0
 
     async def request(self, method, path, *, token=None, json=None, params=None):
         self.calls.append({"method": method, "path": path, "token": token, "json": json, "params": params})
+        if (method, path) == ("POST", "/token") and (params or {}).get("grant_type") == "password":
+            self.sign_ins += 1
+            if self.valid_passwords.get(json["email"]) != json["password"]:
+                return httpx.Response(400, json={"error_description": "Invalid login credentials"})
+            return httpx.Response(200, json={
+                "access_token": "new-access", "refresh_token": "new-refresh",
+                "user": {"id": "uuid", "email": json["email"], "user_metadata": {}},
+            })
         status, body = self.responses.get((method, path), (200, {}))
         return httpx.Response(status, json=body)
-
-    def new_client(self):
-        fake = self
-        fake.clients_created += 1
-
-        class _Auth:
-            def sign_in_with_password(self, creds):
-                if fake.valid_passwords.get(creds["email"]) != creds["password"]:
-                    raise Exception("Invalid login credentials")
-
-                class _U:
-                    id, email, user_metadata = "uuid", creds["email"], {}
-
-                class _S:
-                    access_token, refresh_token = "new-access", "new-refresh"
-
-                class _R:
-                    user, session = _U(), _S()
-
-                return _R()
-
-        class _Client:
-            auth = _Auth()
-
-        return _Client()
 
 
 @pytest.fixture
 def gotrue(monkeypatch):
     fake = FakeGoTrue()
-    monkeypatch.setattr(auth_client, "_client", object())  # "configured"
+    monkeypatch.setattr(auth_client, "supabase_url", "https://example.supabase.co")  # "configured"
+    monkeypatch.setattr(auth_client, "supabase_key", "sb_publishable_test")
     monkeypatch.setattr(auth_client, "_auth_request", fake.request)
-    monkeypatch.setattr(auth_client, "_new_client", fake.new_client)
     return fake
 
 
@@ -182,15 +165,51 @@ def test_logout_revokes_this_session(client, as_user, gotrue):
 
 # ---------------------------------------------------------------- per-request rule (C-4)
 
-def test_every_sign_in_uses_a_fresh_client(client, gotrue):
+def test_sign_in_carries_no_shared_session(client, gotrue):
     for _ in range(2):
-        client.post(f"{API}/auth/login", json={"email": "maja.l@example.dk", "password": "old-password"})
-    assert gotrue.clients_created == 2
+        r = client.post(f"{API}/auth/login", json={"email": "maja.l@example.dk", "password": "old-password"})
+        assert r.status_code == 200
+    assert gotrue.sign_ins == 2
+    assert all(c["token"] is None for c in gotrue.calls if c["path"] == "/token")
 
 
-def test_shared_client_never_persists_sessions():
-    """The real factory must build clients that keep no session between calls."""
-    import inspect
-    src = inspect.getsource(type(auth_client)._new_client)
-    assert "persist_session=False" in src
-    assert "auto_refresh_token=False" in src
+def test_wrong_password_login_is_401(client, gotrue):
+    r = client.post(f"{API}/auth/login", json={"email": "maja.l@example.dk", "password": "nope"})
+    assert r.status_code == 401
+
+
+# ---------------------------------------------------------------- API key headers (new Supabase keys)
+
+@pytest.fixture
+def wire(monkeypatch):
+    """Capture the real HTTP requests _auth_request sends."""
+    import app.core.security as sec
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return httpx.Response(200, json={"id": "uuid", "email": "maja.l@example.dk"})
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(sec.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    monkeypatch.setattr(auth_client, "supabase_url", "https://example.supabase.co")
+    monkeypatch.setattr(auth_client, "supabase_key", "sb_publishable_abc")
+    return seen
+
+
+@pytest.mark.anyio
+async def test_project_key_goes_only_in_apikey_header(wire):
+    await auth_client._auth_request("POST", "/recover", json={"email": "a@b.dk"})
+    req = wire[-1]
+    assert req.headers["apikey"] == "sb_publishable_abc"
+    assert "authorization" not in req.headers  # new keys are rejected in Authorization
+    assert str(req.url) == "https://example.supabase.co/auth/v1/recover"
+
+
+@pytest.mark.anyio
+async def test_user_token_goes_in_authorization(wire):
+    user = await auth_client.verify_token("user-jwt")
+    req = wire[-1]
+    assert req.headers["authorization"] == "Bearer user-jwt"
+    assert req.headers["apikey"] == "sb_publishable_abc"
+    assert user["id"] == "uuid"
