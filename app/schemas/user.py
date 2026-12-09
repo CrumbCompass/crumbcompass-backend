@@ -3,7 +3,7 @@ Pydantic schemas for User model
 """
 from datetime import datetime
 from typing import Optional
-from pydantic import BaseModel, EmailStr, Field, ConfigDict
+from pydantic import AliasChoices, BaseModel, EmailStr, Field, ConfigDict
 
 
 class UserBase(BaseModel):
@@ -11,8 +11,16 @@ class UserBase(BaseModel):
 
     username: str = Field(..., min_length=1, max_length=80, description="Username")
     email: EmailStr = Field(..., description="User email address")
-    profilePicture: Optional[int] = Field(1, description="Profile picture ID")
-    isAdmin: bool = Field(False, description="Admin flag")
+    # The aliases read the model's snake_case columns (from_attributes); without
+    # them every response said profilePicture 1 and isAdmin false.
+    profilePicture: Optional[int] = Field(
+        1, description="Profile picture ID",
+        validation_alias=AliasChoices("profilePicture", "profile_picture"),
+    )
+    isAdmin: bool = Field(
+        False, description="Admin flag",
+        validation_alias=AliasChoices("isAdmin", "is_admin"),
+    )
 
 
 class UserCreate(BaseModel):
@@ -26,6 +34,18 @@ class UserCreate(BaseModel):
     password: str = Field(..., min_length=8, description="User password (min 8 characters)")
     profilePicture: Optional[int] = Field(1)
 
+
+class AdminUserCreate(BaseModel):
+    """
+    Body for POST /users (admin only): create a user with a password, optionally an admin.
+    username max 24 matches the `user.username` column.
+    """
+
+    username: str = Field(..., min_length=1, max_length=24)
+    email: EmailStr
+    password: str = Field(..., min_length=8, description="Initial password (min 8 characters)")
+    profilePicture: Optional[int] = Field(1, ge=1)
+    isAdmin: bool = Field(False, description="Give the new user admin rights")
 
 class UserLogin(BaseModel):
     """Schema for user login credentials"""
