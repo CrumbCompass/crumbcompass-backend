@@ -338,7 +338,7 @@ Uses **Supabase Auth** for:
 |----------|----------|-------------|---------|
 | `DATABASE_URL` | Yes | PostgreSQL connection | `postgresql://...` |
 | `SUPABASE_URL` | Yes | Supabase project URL | `https://xxx.supabase.co` |
-| `SUPABASE_KEY` | Yes | Supabase publishable key (legacy anon key works until end of 2026) | `sb_publishable_...` |
+| `SUPABASE_KEY` | Yes | Supabase publishable key. Legacy `eyJ...` anon keys stop working at the end of 2026 | `sb_publishable_...` |
 | `SUPABASE_SECRET_KEY` | For admin user creation | Supabase secret key, server only | `sb_secret_...` |
 | `SECRET_KEY` | Yes | App secret key | Random string |
 | `BACKEND_CORS_ORIGINS` | Yes | Allowed origins | `["http://localhost:5173"]` |
