@@ -21,8 +21,10 @@ field() {
   printf '%s' "$input" | sed -nE "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"(([^\"\\\\]|\\\\.)*)\".*/\1/p"
 }
 
-# Unescape JSON \" and \\ so quoted arguments match like the shell sees them.
-cmd=$(field command | sed -e 's/\\"/"/g' -e 's/\\\\/\\/g')
+# Decode JSON escapes: \" and \\ become what the shell sees; every other escape
+# (\n \r \t \f \b \uXXXX) becomes a command separator, so multi-line commands
+# split where the shell splits them and nothing hides behind an escape.
+cmd=$(field command | sed -E -e 's/\\\\/\x01/g' -e 's/\\"/"/g' -e 's/\\u[0-9a-fA-F]{4}/ ; /g' -e 's/\\[bfnrt]/ ; /g' -e 's/\x01/\\/g')
 [ -z "$cmd" ] && exit 0
 cwd=$(field cwd)
 
@@ -33,15 +35,31 @@ block() {
   exit 2
 }
 
-# Only Morten or Vincent merge PRs: gh pr merge (with any global flags), or the API.
-if has 'gh[^;&|]*[[:space:]]pr[[:space:]]+merge' || has 'gh[^;&|]*[[:space:]]api[^;&|]*/merge'; then
+# Only Morten or Vincent merge PRs: gh pr merge (with any global flags), the
+# REST or GraphQL merge APIs, or a gh alias that could hide either.
+if has 'gh[^;&|]*[[:space:]]pr[[:space:]]+merge' || has 'gh[^;&|]*[[:space:]]api[^;&|]*/merge' \
+  || has 'mergePullRequest|enablePullRequestAutoMerge' || has 'gh[^;&|]*[[:space:]]alias[[:space:]]+(set|import)'; then
   block "only Morten or Vincent merge pull requests; leave the PR open for them"
 fi
 
 # No pushes to or from a default branch. Any push in a command that also names
 # main/master as a ref is blocked, wherever it appears (errs on the side of blocking).
 if has 'git[^;&|]*[[:space:]]push([[:space:]]|$)'; then
-  if has '(^|[[:space:]:+/"'"'"'])(refs/heads/)?(main|master)(["'"'"']|[[:space:];&|)]|$)'; then
+  # Keep pushes plain so the checks below see what git will do: no other-repo
+  # options (the branch check reads the current repo) and no shell expansion.
+  if has 'git[^;&|]*[[:space:]](-C|--git-dir|--work-tree)' || has '[$`]'; then
+    block "run git push plainly from inside the repo (no -C/--git-dir/--work-tree, no \$variables or backticks)"
+  fi
+  # JSON \uXXXX escapes never appear for ordinary letters in Claude's commands,
+  # so one in a push command can only hide a ref name.
+  if field command | grep -q '\\u'; then
+    block "git push commands may not contain \\u escapes"
+  fi
+  # --all, --mirror and glob refspecs push main/master without naming it.
+  if has '[[:space:]]--(all|mirror)([[:space:]=]|$)' || has 'push[^;&|]*\*'; then
+    block "git push --all, --mirror or wildcard refspecs would push main/master too; push one named branch"
+  fi
+  if has '(^|[[:space:]:+/="'"'"'])(refs/heads/)?(main|master)(["'"'"']|[[:space:];&|)]|$)'; then
     block "no pushes to main or master; push a feature branch and open a PR (run the push as its own command)"
   fi
   branch=$(git -C "${cwd:-.}" branch --show-current 2>/dev/null)
@@ -51,13 +69,19 @@ if has 'git[^;&|]*[[:space:]]push([[:space:]]|$)'; then
 fi
 
 # git diff/log/show options that write files, run external programs, or read
-# files outside the repo (the read-only git commands are pre-approved).
-if has 'git[^;&|]*[[:space:]](diff|log|show)([[:space:]]|$)' && has '--(output|no-index|ext-diff|textconv)'; then
-  block "git diff/log/show with --output, --no-index, --ext-diff or --textconv is not allowed"
+# files outside the repo (the read-only git commands are pre-approved). Git
+# accepts unique prefixes of long options, so match prefixes: --ou(tput),
+# --no-in(dex), --ext(-diff), --textc(onv). Also external-diff/pager overrides.
+if has 'git[^;&|]*[[:space:]](diff|log|show)([[:space:]]|$)'; then
+  if has '[[:space:]]--(ou|no-in|ext|textc)' || has 'GIT_EXTERNAL_DIFF|GIT_PAGER|diff\.[^[:space:]]*\.(command|textconv)|diff\.external|core\.pager'; then
+    block "git diff/log/show with --output, --no-index, --ext-diff, --textconv or external diff/pager overrides is not allowed"
+  fi
 fi
 
 # .env files hold real secrets (backend: the production database). .env.example is fine.
-envrefs=$(printf '%s' "$cmd" | grep -oE '(^|[[:space:]/"'"'"'=<])\.env(\.[A-Za-z0-9_-]+)?(["'"'"']|[[:space:];&|)>]|$)' | grep -v '\.env\.example')
+# Any token starting with .env counts (.env, .env.local, .envrc, …) except
+# exactly .env.example.
+envrefs=$(printf '%s' "$cmd" | grep -oE '(^|[[:space:]/"'"'"'=<:\\])\.env[^[:space:]"'"'"';&|)<>]*' | sed -E 's/^[^.]+//' | grep -vxF '.env.example')
 if [ -n "$envrefs" ]; then
   block "commands that touch .env files are off limits (they hold real secrets); ask a human to check or change them"
 fi
