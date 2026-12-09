@@ -25,20 +25,16 @@ class SupabaseAuth:
     carries the caller's own access token, so one user's sign-in, sign-out or
     password change can never act on another user's session.
 
-    API keys: the project key goes only in the `apikey` header. The user's
-    access token, when there is one, goes in `Authorization`. This works with
-    the new publishable/secret keys (sb_publishable_..., sb_secret_...), which
-    Supabase rejects in `Authorization`, and with the legacy anon key.
+    API keys: the project's publishable key (sb_publishable_...) goes only in
+    the `apikey` header; Supabase rejects it in `Authorization`. The user's
+    access token, when there is one, goes in `Authorization`.
     """
 
     def __init__(self):
         self.supabase_url = settings.SUPABASE_URL.rstrip("/")
         self.supabase_key = settings.SUPABASE_KEY
         if self.configured:
-            kind = "legacy JWT" if self.supabase_key.startswith("eyJ") else "publishable/secret"
-            print(f"✅ Supabase Auth configured ({kind} key)")
-            if kind == "legacy JWT":
-                print("⚠️  Legacy Supabase keys stop working at the end of 2026; switch SUPABASE_KEY to sb_publishable_...")
+            print("✅ Supabase Auth configured (publishable key)")
 
     @property
     def configured(self) -> bool:
