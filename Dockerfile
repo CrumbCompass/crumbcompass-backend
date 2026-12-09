@@ -40,6 +40,9 @@ ENV PATH=/root/.local/bin:$PATH
 
 # Copy application code
 COPY ./app ./app
+# Migrations, so a release step can run `alembic upgrade head` from this image (I-2)
+COPY ./alembic.ini ./alembic.ini
+COPY ./alembic ./alembic
 
 # Create non-root user for security
 RUN useradd -m -u 1000 appuser && chown -R appuser:appuser /app
