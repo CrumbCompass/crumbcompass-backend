@@ -6,7 +6,10 @@ realistic Copenhagen demo dataset (Morning Light design world). Ratings use the
 1 to 10 scale enforced by the model CheckConstraints.
 
 Run from the backend root with the venv active:
-    python -m scripts.seed_local
+    DATABASE_URL=sqlite:///./local.db python -m scripts.seed_local
+
+It drops every table first, so it refuses to run against anything but SQLite
+(.env points at the real Postgres database).
 """
 import os
 import sys
@@ -28,6 +31,12 @@ from app.models import (  # noqa: E402
 
 def reset_schema():
     """Drop and recreate every table for a clean, repeatable seed."""
+    if engine.url.get_backend_name() != "sqlite":
+        sys.exit(
+            f"Refusing to seed: DATABASE_URL uses '{engine.url.get_backend_name()}', not sqlite. "
+            "This script drops every table. Run it as "
+            "DATABASE_URL=sqlite:///./local.db python -m scripts.seed_local"
+        )
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
 
