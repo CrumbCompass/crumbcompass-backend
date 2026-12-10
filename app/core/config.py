@@ -3,7 +3,7 @@ FastAPI Configuration using Pydantic Settings
 """
 from typing import List
 from functools import lru_cache
-from pydantic import AliasChoices, Field
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -23,16 +23,31 @@ class Settings(BaseSettings):
     # Supabase Authentication
     # Get these from Supabase Dashboard -> Settings -> API Keys
     SUPABASE_URL: str = ""
-    # Publishable key (sb_publishable_...). The legacy anon key (eyJ...) still works until end of 2026.
+    # Publishable key (sb_publishable_...). Legacy JWT keys (eyJ...) are disabled
+    # on the project and refused at startup.
     SUPABASE_KEY: str = ""
-    # Secret key (sb_secret_...), server-side only; needed for admin user creation (C-1).
-    # SUPABASE_SERVICE_ROLE_KEY is read too, for a legacy service_role key.
-    SUPABASE_SECRET_KEY: str = Field(
-        default="", validation_alias=AliasChoices("SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY")
-    )
+    # Secret key (sb_secret_...), server-side only. Not used yet; admin user
+    # creation (STATUS task C-1) will need it.
+    SUPABASE_SECRET_KEY: str = ""
     # Where Supabase's password reset email sends the user (a page on the web client).
     # Must also be listed under Supabase Dashboard -> Auth -> URL Configuration -> Redirect URLs.
     PASSWORD_RESET_REDIRECT_URL: str = ""
+
+    @field_validator("SUPABASE_KEY", "SUPABASE_SECRET_KEY")
+    @classmethod
+    def _no_legacy_supabase_keys(cls, value: str, info) -> str:
+        """Refuse legacy keys and keys in the wrong slot, with a clear message at startup."""
+        if not value:
+            return value
+        expected = "sb_publishable_" if info.field_name == "SUPABASE_KEY" else "sb_secret_"
+        if value.startswith("eyJ"):
+            raise ValueError(
+                f"{info.field_name} is a legacy JWT key, which is disabled on the project. "
+                f"Use the {expected}... key from Supabase Dashboard -> Settings -> API Keys."
+            )
+        if not value.startswith(expected):
+            raise ValueError(f"{info.field_name} must start with {expected}")
+        return value
 
     # CORS Configuration
     # Add frontend URLs that should be allowed to access the API
