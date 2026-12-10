@@ -16,6 +16,8 @@ def test_health(client):
         "/bakeries",
         "/bakeries/",
         "/bakeries/top?limit=5",
+        "/bakeries/top?limit=4&includeStats=true",  # useHomeViewModel
+        "/bakeries?limit=4&sort=rating",  # useHomeViewModel fallback
         "/products",
         "/products/",
         "/products/top?limit=5",
