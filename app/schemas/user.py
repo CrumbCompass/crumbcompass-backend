@@ -100,6 +100,11 @@ class UserResponse(UserInDB):
     Safe for public exposure (no sensitive data)
     """
 
+    # Set only by PATCH /users/{id} when the user asked to change their own
+    # email: Supabase has sent a confirmation link to this address, and `email`
+    # stays the old one until it is used.
+    pendingEmail: Optional[EmailStr] = Field(None, description="Email change waiting for confirmation")
+
     # Optional nested relationships (uncomment when schemas are ready)
     # bakery_reviews: Optional[List['BakeryReviewResponse']] = None
     # product_reviews: Optional[List['ProductReviewResponse']] = None
