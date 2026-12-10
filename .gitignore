@@ -41,3 +41,5 @@ DIRECTORY_UPDATES.md
 
 # Logs
 logs/
+# Personal Claude Code settings
+.claude/settings.local.json
