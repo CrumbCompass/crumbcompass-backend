@@ -251,6 +251,40 @@ class SupabaseAuth:
             "user": {"id": user.get("id"), "email": user.get("email")},
         }
 
+    def _email_change_error(self, response: httpx.Response) -> HTTPException:
+        message = self._error_message(response)
+        lowered = message.lower()
+        if "already" in lowered or "exists" in lowered:
+            return HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already registered")
+        if response.status_code == status.HTTP_429_TOO_MANY_REQUESTS:
+            return HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=f"Email change failed: {message}")
+        return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Email change failed: {message}")
+
+    async def update_email(self, token: str, new_email: str) -> dict:
+        """
+        Ask Supabase to change the email of the user who owns this access token.
+
+        With "Secure email change" on (Supabase's default), Supabase emails a
+        confirmation link and keeps the old email until it is used: the answer
+        has the old `email` and the requested `new_email`. With it off, `email`
+        is the new address at once.
+
+        Returns:
+            {"email": current email in Supabase, "new_email": pending email or None}
+        """
+        self._require_configured()
+        response = await self._call("PUT", "/user", token=token, json={"email": new_email})
+        if response.status_code == status.HTTP_401_UNAUTHORIZED:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Session expired, please log in again",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        if response.status_code >= 400:
+            raise self._email_change_error(response)
+        user = response.json()
+        return {"email": user.get("email"), "new_email": user.get("new_email") or None}
+
     async def refresh_session(self, refresh_token: str) -> dict:
         """Exchange a refresh token for a new access token and refresh token."""
         self._require_configured()
@@ -363,6 +397,29 @@ class SupabaseAuth:
             )
         return self._user_dict(user)
 
+    async def admin_update_email(self, user_id: str, new_email: str) -> dict:
+        """
+        Change a Supabase Auth user's email at once (admin API, no confirmation email).
+
+        Raises:
+            HTTPException 404: no such Supabase user
+            HTTPException 409: the email is already registered in Supabase Auth
+            HTTPException 400: Supabase rejected the input
+            HTTPException 503: the secret key is missing or refused
+        """
+        response = await self._admin_call(
+            "PUT", f"/admin/users/{user_id}",
+            json={"email": new_email, "email_confirm": True},
+        )
+        if response.status_code == status.HTTP_404_NOT_FOUND:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="This user has no login in Supabase Auth"
+            )
+        if response.status_code >= 400:
+            raise self._email_change_error(response)
+        return self._user_dict(response.json())
+
     async def admin_delete_user(self, user_id: str) -> bool:
         """Delete a Supabase Auth user (admin API). Returns False instead of raising."""
         try:
@@ -377,6 +434,51 @@ class SupabaseAuth:
 
 # Global auth instance
 auth_client = SupabaseAuth()
+
+
+def find_profile(db: Session, supabase_user: dict) -> Optional[User]:
+    """
+    The profile that belongs to a Supabase Auth user, found by Supabase user id (C-8).
+
+    - Linked profile: found by id. If the email in Supabase has changed (a
+      confirmed email change), the profile's email is updated to match.
+    - Older profile not linked yet: found once by email (only among unlinked
+      rows) and linked to the id, so later email changes can't orphan it.
+
+    Returns None when there is no profile for this user.
+    """
+    supabase_id = supabase_user.get("id")
+    email = supabase_user.get("email")
+
+    user = None
+    if supabase_id:
+        user = db.query(User).filter(User.supabase_user_id == supabase_id).first()
+    if user is None and email:
+        user = (
+            db.query(User)
+            .filter(User.email == email, User.supabase_user_id.is_(None))
+            .first()
+        )
+        if user is not None and supabase_id:
+            user.supabase_user_id = supabase_id
+            _commit_or_rollback(db, f"link profile {user.id} to its Supabase user")
+            return user
+    if user is not None and email and user.email != email:
+        taken = db.query(User).filter(User.email == email, User.id != user.id).first()
+        if taken:
+            print(f"Warning: profile {user.id} email not synced: {email} belongs to profile {taken.id}")
+        else:
+            user.email = email
+            _commit_or_rollback(db, f"sync profile {user.id} email from Supabase")
+    return user
+
+
+def _commit_or_rollback(db: Session, what: str) -> None:
+    try:
+        db.commit()
+    except Exception as e:  # a concurrent request did the same; the next one retries
+        db.rollback()
+        print(f"Warning: could not {what}: {e}")
 
 
 async def get_current_user_supabase(
@@ -440,8 +542,7 @@ async def get_current_user(
             detail="Invalid user data from authentication service"
         )
 
-    # Fetch user from our database
-    user = db.query(User).filter(User.email == email).first()
+    user = find_profile(db, supabase_user)
 
     if not user:
         raise HTTPException(
@@ -551,11 +652,7 @@ async def get_current_user_optional(
     try:
         token = credentials.credentials
         supabase_user = await auth_client.verify_token(token)
-        email = supabase_user.get("email")
-
-        if email:
-            user = db.query(User).filter(User.email == email).first()
-            return user
+        return find_profile(db, supabase_user)
     except:
         pass
 

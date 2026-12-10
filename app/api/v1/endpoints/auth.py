@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
 from app.core.config import settings
-from app.core.security import auth_client, get_current_user
+from app.core.security import auth_client, find_profile, get_current_user
 from app.schemas.user import (
     UserCreate,
     UserLogin,
@@ -70,6 +70,7 @@ async def register(
         profile_picture=user_data.profilePicture or 1,
         is_admin=False,  # never taken from the request
     )
+    new_user.supabase_user_id = supabase_response["user"]["id"]
 
     db.add(new_user)
     db.commit()
@@ -113,12 +114,14 @@ async def login(
         password=credentials.password
     )
 
-    # Get user profile from our database
-    user = db.query(User).filter(User.email == email).first()
+    # Get user profile from our database (by Supabase user id; links older profiles)
+    supabase_user = supabase_response.get("user") or {}
+    email = supabase_user.get("email") or email
+    user = find_profile(db, {**supabase_user, "email": email})
 
     if not user:
         # User exists in Supabase but not in our DB — auto-create profile
-        supabase_meta = supabase_response.get("user", {}).get("user_metadata", {})
+        supabase_meta = supabase_user.get("user_metadata", {})
         username = supabase_meta.get("username") or email.split("@")[0]
         # Ensure username is unique
         base_username = username[:24]
@@ -131,6 +134,7 @@ async def login(
             email=email,
             password="",
         )
+        user.supabase_user_id = supabase_user.get("id")
         db.add(user)
         db.commit()
         db.refresh(user)

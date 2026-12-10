@@ -3,9 +3,10 @@ User endpoints for CrumbCompass API
 
 Handles user profile management and user-related operations.
 """
-from typing import List
+from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
@@ -74,6 +75,7 @@ async def create_user(
         profile_picture=user_data.profilePicture or 1,
         is_admin=user_data.isAdmin,
     )
+    new_user.supabase_user_id = supabase_user["id"]
     try:
         db.add(new_user)
         db.commit()
@@ -146,6 +148,7 @@ async def get_user(
 async def update_user(
     user_id: int,
     user_data: UserUpdate,
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(HTTPBearer(auto_error=False)),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -154,6 +157,18 @@ async def update_user(
 
     Requires authentication and ownership (or admin privileges).
     Supports partial updates - only provided fields will be updated.
+
+    Email changes go through Supabase Auth first, so the login and the
+    profile never disagree (C-8):
+    - Your own email: Supabase emails a confirmation link to the new address.
+      The response keeps the old `email` and sets `pendingEmail`; the profile
+      switches to the new email on the first request after the link is used.
+      (If the Supabase project doesn't require confirmation, it changes at once.)
+    - Someone else's email (admin): changed at once with the admin API
+      (SUPABASE_SECRET_KEY). 409 if that user's profile isn't linked to a
+      Supabase login yet; they get linked the next time they sign in.
+
+    Errors: 409 username or email taken, 400/429 rejected by Supabase.
 
     Note: Password changes should use the /change-password endpoint.
 
@@ -174,13 +189,42 @@ async def update_user(
 
     # Update only provided fields
     update_data = user_data.model_dump(exclude_unset=True)
+    new_email = update_data.pop("email", None)
+    if new_email is not None and new_email.lower() == user.email.lower():
+        new_email = None  # the web sends the unchanged email with every save
 
-    # Map camelCase to snake_case and update fields
+    new_username = update_data.get("username")
+    if new_username is not None and new_username != user.username:
+        if db.query(User).filter(User.username == new_username, User.id != user.id).first():
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Username already taken")
+
+    pending_email = None
+    if new_email is not None:
+        if db.query(User).filter(func.lower(User.email) == new_email.lower(), User.id != user.id).first():
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already registered")
+
+        if user.id == current_user.id:
+            if credentials is None:
+                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+            result = await auth_client.update_email(credentials.credentials, new_email)
+            if (result["email"] or "").lower() == new_email.lower():
+                user.email = result["email"]  # no confirmation required by the project
+            else:
+                pending_email = result["new_email"] or new_email
+        else:
+            if not user.supabase_user_id:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="This user's profile isn't linked to their login yet. "
+                           "It links the next time they sign in; change the email after that.",
+                )
+            await auth_client.admin_update_email(user.supabase_user_id, new_email)
+            user.email = new_email
+
+    # Map camelCase to snake_case and update the remaining fields
     field_mapping = {
         "username": "username",
-        "email": "email",
         "profilePicture": "profile_picture",
-        "isAdmin": "is_admin",
     }
 
     for field_name, value in update_data.items():
@@ -190,7 +234,9 @@ async def update_user(
     db.commit()
     db.refresh(user)
 
-    return user
+    response = UserResponse.model_validate(user)
+    response.pendingEmail = pending_email
+    return response
 
 
 @router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
