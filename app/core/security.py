@@ -55,9 +55,15 @@ class SupabaseAuth:
         token: Optional[str] = None,
         json: Optional[dict] = None,
         params: Optional[dict] = None,
+        api_key: Optional[str] = None,
     ) -> httpx.Response:
-        """Call the GoTrue REST API (/auth/v1), as the given user when a token is passed."""
-        headers = {"apikey": self.supabase_key}
+        """
+        Call the GoTrue REST API (/auth/v1), as the given user when a token is passed.
+
+        api_key replaces the publishable key in the `apikey` header; the admin
+        calls pass the secret key there (never in `Authorization`).
+        """
+        headers = {"apikey": api_key or self.supabase_key}
         if token:
             headers["Authorization"] = f"Bearer {token}"
         async with httpx.AsyncClient(base_url=f"{self.supabase_url}/auth/v1", timeout=10) as client:
@@ -289,6 +295,85 @@ class SupabaseAuth:
         except httpx.HTTPError as e:
             print(f"Warning: password reset request failed: {e}")
 
+
+    # ------------------------------------------------------------------ admin API
+    # Uses the secret key (sb_secret_..., SUPABASE_SECRET_KEY), server-side only.
+
+    @property
+    def secret_key(self) -> str:
+        return settings.SUPABASE_SECRET_KEY
+
+    def _require_admin_configured(self) -> None:
+        self._require_configured()
+        if not self.secret_key:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Admin user management is not configured (SUPABASE_SECRET_KEY is missing)"
+            )
+
+    async def _admin_call(self, method: str, path: str, **kwargs) -> httpx.Response:
+        self._require_admin_configured()
+        response = await self._call(method, path, api_key=self.secret_key, **kwargs)
+        if response.status_code in (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN):
+            # GoTrue refused the key itself: a wrong or revoked SUPABASE_SECRET_KEY
+            print(f"Warning: Supabase admin API refused the secret key: {self._error_message(response)}")
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Admin user management is not configured correctly"
+            )
+        return response
+
+    async def admin_create_user(self, email: str, password: str, user_metadata: dict = None) -> dict:
+        """
+        Create a confirmed Supabase Auth user (admin API, POST /admin/users).
+
+        The user can log in right away; no confirmation email is sent.
+
+        Raises:
+            HTTPException 409: the email is already registered in Supabase Auth
+            HTTPException 400: Supabase rejected the input (e.g. weak password)
+            HTTPException 503: the secret key is missing or refused
+        """
+        response = await self._admin_call(
+            "POST", "/admin/users",
+            json={
+                "email": email,
+                "password": password,
+                "email_confirm": True,
+                "user_metadata": user_metadata or {},
+            },
+        )
+        if response.status_code >= 400:
+            message = self._error_message(response)
+            if "already" in message.lower() or "exists" in message.lower():
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Email already registered"
+                )
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"User creation failed: {message}"
+            )
+
+        user = response.json()
+        if not user.get("id"):
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="User creation failed: unexpected response from the authentication service"
+            )
+        return self._user_dict(user)
+
+    async def admin_delete_user(self, user_id: str) -> bool:
+        """Delete a Supabase Auth user (admin API). Returns False instead of raising."""
+        try:
+            response = await self._admin_call("DELETE", f"/admin/users/{user_id}")
+        except HTTPException as e:
+            print(f"Warning: could not delete Supabase user {user_id}: {e.detail}")
+            return False
+        if response.status_code >= 400:
+            print(f"Warning: could not delete Supabase user {user_id}: {self._error_message(response)}")
+            return False
+        return True
 
 # Global auth instance
 auth_client = SupabaseAuth()

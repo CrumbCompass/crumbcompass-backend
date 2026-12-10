@@ -9,9 +9,9 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
-from app.schemas.user import UserUpdate, UserResponse, PasswordChange
+from app.schemas.user import AdminUserCreate, UserUpdate, UserResponse, PasswordChange
 from app.models.user_models import User
-from app.core.security import get_current_user, get_current_admin_user
+from app.core.security import auth_client, get_current_user, get_current_admin_user
 
 router = APIRouter()
 
@@ -35,6 +35,58 @@ async def get_users(
     users = db.query(User).offset(skip).limit(limit).all()
     return users
 
+
+@router.post("", response_model=UserResponse, status_code=status.HTTP_201_CREATED, include_in_schema=False)
+@router.post("/", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
+async def create_user(
+    user_data: AdminUserCreate,
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_current_admin_user),
+):
+    """
+    Create a user (admin only)
+
+    Creates the login in Supabase Auth with the secret key (email already
+    confirmed, so the user can log in at once with the given password), then
+    the profile in our database. `isAdmin` is honoured here, unlike public
+    registration.
+
+    Errors: 409 username or email taken, 400 rejected by Supabase,
+    503 SUPABASE_SECRET_KEY missing or refused.
+
+    Authentication: Bearer token required with admin privileges.
+    """
+    if db.query(User).filter(User.username == user_data.username).first():
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Username already taken")
+    if db.query(User).filter(User.email == user_data.email).first():
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already registered")
+
+    supabase_user = await auth_client.admin_create_user(
+        email=user_data.email,
+        password=user_data.password,
+        user_metadata={"username": user_data.username},
+    )
+
+    new_user = User(
+        username=user_data.username,
+        email=user_data.email,
+        password="",  # managed by Supabase Auth
+        profile_picture=user_data.profilePicture or 1,
+        is_admin=user_data.isAdmin,
+    )
+    try:
+        db.add(new_user)
+        db.commit()
+    except Exception:
+        db.rollback()
+        # Don't leave a login without a profile behind
+        await auth_client.admin_delete_user(supabase_user["id"])
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Could not save the user profile; the user was not created"
+        )
+    db.refresh(new_user)
+    return new_user
 
 @router.get("/search", response_model=List[UserResponse])
 async def search_users(
