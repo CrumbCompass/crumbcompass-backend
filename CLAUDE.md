@@ -22,6 +22,7 @@ The CrumbCompass REST API: FastAPI + SQLAlchemy on Supabase Postgres, Supabase A
 | `app/models/` | SQLAlchemy tables |
 | `app/core/` | `config.py` (settings from env), `database.py`, `security.py` (Supabase Auth) |
 | `app/utils/` | Caching, logging, validators |
+| `alembic/` | Migrations (`versions/`) and how to write them (`README.md`) |
 | `scripts/seed_local.py` | Seeds a local DB. **Drops every table first.** |
 | `tests/` | Pytest + FastAPI `TestClient` |
 
@@ -30,7 +31,7 @@ The CrumbCompass REST API: FastAPI + SQLAlchemy on Supabase Postgres, Supabase A
 - `.env` points at the **real Supabase Postgres**. Running the app, a script or a one-off query with the default env writes to production data.
 - For anything local, override it: `DATABASE_URL=sqlite:///./local.db`.
 - `seed_local` without a SQLite `DATABASE_URL` is blocked by the guard hook (`.claude/hooks/guard.sh`).
-- There are **no migrations yet** (STATUS task B-3): tables are created at startup. Any change to a model's columns needs a plan agreed with a human before you write it.
+- The schema is owned by **Alembic**: every model change ships with a migration in `alembic/versions/`. Follow [`alembic/README.md`](alembic/README.md). `alembic` also reads `DATABASE_URL`, so override it before any command; never run `upgrade`/`stamp` against the real database without a human's OK.
 
 ## Pitfalls
 
