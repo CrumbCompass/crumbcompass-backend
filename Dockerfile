@@ -16,8 +16,11 @@ RUN apt-get update && apt-get install -y \
     && rm -rf /var/lib/apt/lists/*
 
 # Copy requirements and install Python dependencies
+# Install into a venv outside /root, so the non-root runtime user can read it
+RUN python -m venv /opt/venv
+ENV PATH=/opt/venv/bin:$PATH
 COPY requirements.txt .
-RUN pip install --no-cache-dir --user -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
 
 # ============================================
 # Stage 2: Runtime - Minimal production image
@@ -32,11 +35,10 @@ RUN apt-get update && apt-get install -y \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy Python packages from builder stage
-COPY --from=builder /root/.local /root/.local
-
-# Add Python packages to PATH
-ENV PATH=/root/.local/bin:$PATH
+# Copy the venv from the builder stage. It used to be pip --user in /root/.local,
+# which appuser can't read: `alembic`/`uvicorn` failed with "Permission denied".
+COPY --from=builder /opt/venv /opt/venv
+ENV PATH=/opt/venv/bin:$PATH
 
 # Copy application code
 COPY ./app ./app
