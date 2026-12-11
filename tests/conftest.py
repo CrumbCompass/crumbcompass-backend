@@ -24,7 +24,7 @@ assert settings.DATABASE_URL.startswith("sqlite:///"), "Tests must never run aga
 
 from app.main import app  # noqa: E402  (import first: app.core.security has a circular import with app.api.deps)
 from app.core.database import SessionLocal  # noqa: E402
-from app.core.security import get_current_user_supabase, get_current_user_optional  # noqa: E402
+from app.core.security import find_profile, get_current_user_supabase, get_current_user_optional  # noqa: E402
 from app.models import User  # noqa: E402
 from app.utils.caching import cache  # noqa: E402
 from scripts.seed_local import seed  # noqa: E402
@@ -41,6 +41,7 @@ class _Auth:
     """Holds the email of the user the fake Supabase layer says is logged in."""
 
     email = None
+    supabase_id = None  # Supabase Auth user id in the token; None = token without id
 
 
 def _fake_supabase_user():
@@ -48,7 +49,7 @@ def _fake_supabase_user():
 
     if _Auth.email is None:
         raise HTTPException(status_code=401, detail="Not authenticated")
-    return {"email": _Auth.email}
+    return {"id": _Auth.supabase_id, "email": _Auth.email, "user_metadata": {}}
 
 
 def _fake_optional_user():
@@ -56,7 +57,7 @@ def _fake_optional_user():
         return None
     db = SessionLocal()
     try:
-        return db.query(User).filter(User.email == _Auth.email).first()
+        return find_profile(db, {"id": _Auth.supabase_id, "email": _Auth.email})
     finally:
         db.close()
 
@@ -71,8 +72,10 @@ def fresh_db():
     db.close()
     cache.clear_all()
     _Auth.email = None
+    _Auth.supabase_id = None
     yield
     _Auth.email = None
+    _Auth.supabase_id = None
 
 
 @pytest.fixture
