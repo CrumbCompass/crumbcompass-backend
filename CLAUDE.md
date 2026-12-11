@@ -23,6 +23,7 @@ The CrumbCompass REST API: FastAPI + SQLAlchemy on Supabase Postgres, Supabase A
 | `app/core/` | `config.py` (settings from env), `database.py`, `security.py` (Supabase Auth) |
 | `app/utils/` | Caching, logging, validators |
 | `alembic/` | Migrations (`versions/`) and how to write them (`README.md`) |
+| `render.yaml`, `scripts/start.sh` | Staging deploy on Render (Blueprint) and the container start command (`PORT`, `WEB_CONCURRENCY`, `RUN_MIGRATIONS_ON_START`) |
 | `scripts/seed_local.py` | Seeds a local DB. **Drops every table first.** |
 | `tests/` | Pytest + FastAPI `TestClient` |
 
