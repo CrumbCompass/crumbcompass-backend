@@ -4,7 +4,7 @@ Review endpoints for CrumbCompass API
 Handles both bakery reviews and product reviews.
 """
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy.orm import Session, joinedload
 
 from app.api.deps import get_db
@@ -15,14 +15,111 @@ from app.schemas.review import (
     ProductReviewCreate,
     ProductReviewUpdate,
     ProductReviewResponse,
+    ReviewSummaryResponse,
+    ModerationQueueResponse,
 )
-from app.models.review_models import BakeryReview, ProductReview
+from app.models.review_models import (
+    BakeryReview,
+    ProductReview,
+    ReviewSummary,
+    REVIEW_APPROVED,
+    REVIEW_PENDING,
+    REVIEW_REJECTED,
+)
 from app.models.bakery_models import Bakery
 from app.models.product_models import Product
 from app.models.user_models import User
-from app.core.security import get_current_user, get_current_user_optional
+from app.core.security import get_current_user, get_current_user_optional, get_current_admin_user
+from app.services.ai_reviews import (
+    moderate_review,
+    refresh_summary_in_background,
+    refresh_all_summaries_in_background,
+)
 
 router = APIRouter()
+
+
+def _visible_to(query, model, current_user: Optional[User], owner_id: Optional[int] = None):
+    """Only approved reviews are public. Admins see all; a user also sees their own."""
+    if current_user and current_user.is_admin:
+        return query
+    if current_user and owner_id is not None and current_user.id == owner_id:
+        return query
+    return query.filter(model.status == REVIEW_APPROVED)
+
+
+# ============================================================
+# AI summaries and moderation queue (A-2, A-3)
+# Fixed paths, declared before the /{review_id} routes.
+# ============================================================
+
+def _summary_response(summary: Optional[ReviewSummary]) -> ReviewSummaryResponse:
+    if summary is None:
+        return ReviewSummaryResponse()
+    return ReviewSummaryResponse(
+        summary=summary.summary, reviewCount=summary.review_count, generatedAt=summary.generated_at
+    )
+
+
+@router.get("/summary/bakery/{bakery_id}", response_model=ReviewSummaryResponse)
+def get_bakery_review_summary(bakery_id: int, db: Session = Depends(get_db)):
+    """AI summary of a bakery's reviews. Stored, never generated on this request; summary is null until one exists."""
+    if not db.query(Bakery.id).filter(Bakery.id == bakery_id).first():
+        raise HTTPException(status_code=404, detail="Bakery not found")
+    return _summary_response(db.query(ReviewSummary).filter(ReviewSummary.bakery_id == bakery_id).first())
+
+
+@router.get("/summary/product/{product_id}", response_model=ReviewSummaryResponse)
+def get_product_review_summary(product_id: int, db: Session = Depends(get_db)):
+    """AI summary of a product's reviews. Stored, never generated on this request; summary is null until one exists."""
+    if not db.query(Product.id).filter(Product.id == product_id).first():
+        raise HTTPException(status_code=404, detail="Product not found")
+    return _summary_response(db.query(ReviewSummary).filter(ReviewSummary.product_id == product_id).first())
+
+
+@router.post("/summaries/refresh", status_code=status.HTTP_202_ACCEPTED)
+def refresh_all_review_summaries(
+    background_tasks: BackgroundTasks,
+    admin: User = Depends(get_current_admin_user),
+):
+    """Admin: (re)build every summary in the background. Unchanged ones are skipped without a model call."""
+    background_tasks.add_task(refresh_all_summaries_in_background)
+    return {"detail": "Refreshing review summaries in the background"}
+
+
+@router.get("/moderation", response_model=ModerationQueueResponse)
+def get_moderation_queue(
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_current_admin_user),
+):
+    """Admin: reviews held by AI moderation, oldest first."""
+    bakery_reviews = (
+        db.query(BakeryReview)
+        .options(joinedload(BakeryReview.user), joinedload(BakeryReview.bakery))
+        .filter(BakeryReview.status == REVIEW_PENDING)
+        .order_by(BakeryReview.created_at.asc())
+        .all()
+    )
+    product_reviews = (
+        db.query(ProductReview)
+        .options(joinedload(ProductReview.user), joinedload(ProductReview.product))
+        .filter(ProductReview.status == REVIEW_PENDING)
+        .order_by(ProductReview.created_at.asc())
+        .all()
+    )
+    return {"bakeryReviews": bakery_reviews, "productReviews": product_reviews}
+
+
+def _set_status(db: Session, model, review_id: int, new_status: str, relations, kind: str, background_tasks):
+    review = db.query(model).filter(model.id == review_id).first()
+    if not review:
+        raise HTTPException(status_code=404, detail=f"{kind.capitalize()} review not found")
+    review.status = new_status
+    db.commit()
+    db.refresh(review, relations)
+    target_id = review.bakery_id if kind == "bakery" else review.product_id
+    background_tasks.add_task(refresh_summary_in_background, kind, target_id)
+    return review
 
 
 # ============================================================
@@ -34,18 +131,20 @@ def get_bakery_reviews(
     skip: int = 0,
     limit: int = 100,
     db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_current_user_optional),
 ):
     """
     Get all bakery reviews with related user and bakery information
 
-    Returns reviews ordered by creation date (newest first)
+    Returns reviews ordered by creation date (newest first).
+    Approved reviews only, except for admins, who see every status.
     """
+    query = db.query(BakeryReview).options(
+        joinedload(BakeryReview.user),
+        joinedload(BakeryReview.bakery)
+    )
     reviews = (
-        db.query(BakeryReview)
-        .options(
-            joinedload(BakeryReview.user),
-            joinedload(BakeryReview.bakery)
-        )
+        _visible_to(query, BakeryReview, current_user)
         .order_by(BakeryReview.created_at.desc())
         .offset(skip)
         .limit(limit)
@@ -71,7 +170,7 @@ def get_bakery_reviews_by_bakery(
             joinedload(BakeryReview.user),
             joinedload(BakeryReview.bakery)
         )
-        .filter(BakeryReview.bakery_id == bakery_id)
+        .filter(BakeryReview.bakery_id == bakery_id, BakeryReview.status == REVIEW_APPROVED)
         .order_by(BakeryReview.created_at.desc())
         .all()
     )
@@ -83,19 +182,24 @@ def get_bakery_reviews_by_bakery(
 def get_bakery_reviews_by_user(
     user_id: int,
     db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_current_user_optional),
 ):
     """Get all bakery reviews by a specific user"""
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
-    reviews = (
+    query = (
         db.query(BakeryReview)
         .options(
             joinedload(BakeryReview.user),
             joinedload(BakeryReview.bakery)
         )
         .filter(BakeryReview.user_id == user_id)
+    )
+    # The author (and admins) also see their held reviews, with their status.
+    reviews = (
+        _visible_to(query, BakeryReview, current_user, owner_id=user_id)
         .order_by(BakeryReview.created_at.desc())
         .all()
     )
@@ -106,6 +210,7 @@ def get_bakery_reviews_by_user(
 @router.post("/bakery", response_model=BakeryReviewResponse, status_code=status.HTTP_201_CREATED)
 async def create_bakery_review(
     review_data: BakeryReviewCreate,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: Optional[User] = Depends(get_current_user_optional),
 ):
@@ -122,6 +227,9 @@ async def create_bakery_review(
     - priceRating: 1-10 (optional)
     - atmosphereRating: 1-10 (optional)
     - locationRating: 1-10 (optional)
+
+    Moderation: the text is checked by AI. A held review is saved with
+    status "pending" and stays hidden until an admin approves it.
 
     Authentication: Bearer token optional (for authenticated reviews).
     """
@@ -146,12 +254,20 @@ async def create_bakery_review(
         bakery_id=review_data.bakeryId,
     )
 
+    # AI moderation (A-2): abusive or spam reviews are held for an admin.
+    verdict = await moderate_review(review_data.review, bakery.name)
+    review.status = verdict.status
+    review.moderation_reason = verdict.reason
+
     db.add(review)
     db.commit()
     db.refresh(review)
 
     # Load relationships
     db.refresh(review, ['user', 'bakery'])
+
+    if review.status == REVIEW_APPROVED:
+        background_tasks.add_task(refresh_summary_in_background, "bakery", review.bakery_id)
 
     return review
 
@@ -160,6 +276,7 @@ async def create_bakery_review(
 async def update_bakery_review(
     review_id: int,
     review_data: BakeryReviewUpdate,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -216,11 +333,20 @@ async def update_bakery_review(
         db_field = field_mapping.get(field_name, field_name)
         setattr(review, db_field, value)
 
+    # Edited text is moderated again, except when an admin edits it.
+    # An admin-rejected review stays rejected.
+    if "review" in update_data and not current_user.is_admin and review.status != REVIEW_REJECTED:
+        verdict = await moderate_review(review.review, review.bakery.name)
+        review.status = verdict.status
+        review.moderation_reason = verdict.reason
+
     db.commit()
     db.refresh(review)
 
     # Load relationships
     db.refresh(review, ['user', 'bakery'])
+
+    background_tasks.add_task(refresh_summary_in_background, "bakery", review.bakery_id)
 
     return review
 
@@ -228,6 +354,7 @@ async def update_bakery_review(
 @router.delete("/bakery/{review_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_bakery_review(
     review_id: int,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -258,8 +385,10 @@ async def delete_bakery_review(
             detail="Cannot delete anonymous reviews"
         )
 
+    target_id = review.bakery_id
     db.delete(review)
     db.commit()
+    background_tasks.add_task(refresh_summary_in_background, "bakery", target_id)
 
     return None
 
@@ -273,18 +402,20 @@ def get_product_reviews(
     skip: int = 0,
     limit: int = 100,
     db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_current_user_optional),
 ):
     """
     Get all product reviews with related user and product information
 
-    Returns reviews ordered by creation date (newest first)
+    Returns reviews ordered by creation date (newest first).
+    Approved reviews only, except for admins, who see every status.
     """
+    query = db.query(ProductReview).options(
+        joinedload(ProductReview.user),
+        joinedload(ProductReview.product)
+    )
     reviews = (
-        db.query(ProductReview)
-        .options(
-            joinedload(ProductReview.user),
-            joinedload(ProductReview.product)
-        )
+        _visible_to(query, ProductReview, current_user)
         .order_by(ProductReview.created_at.desc())
         .offset(skip)
         .limit(limit)
@@ -310,7 +441,7 @@ def get_product_reviews_by_product(
             joinedload(ProductReview.user),
             joinedload(ProductReview.product)
         )
-        .filter(ProductReview.product_id == product_id)
+        .filter(ProductReview.product_id == product_id, ProductReview.status == REVIEW_APPROVED)
         .order_by(ProductReview.created_at.desc())
         .all()
     )
@@ -322,19 +453,24 @@ def get_product_reviews_by_product(
 def get_product_reviews_by_user(
     user_id: int,
     db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_current_user_optional),
 ):
     """Get all product reviews by a specific user"""
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
-    reviews = (
+    query = (
         db.query(ProductReview)
         .options(
             joinedload(ProductReview.user),
             joinedload(ProductReview.product)
         )
         .filter(ProductReview.user_id == user_id)
+    )
+    # The author (and admins) also see their held reviews, with their status.
+    reviews = (
+        _visible_to(query, ProductReview, current_user, owner_id=user_id)
         .order_by(ProductReview.created_at.desc())
         .all()
     )
@@ -345,6 +481,7 @@ def get_product_reviews_by_user(
 @router.post("/product", response_model=ProductReviewResponse, status_code=status.HTTP_201_CREATED)
 async def create_product_review(
     review_data: ProductReviewCreate,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: Optional[User] = Depends(get_current_user_optional),
 ):
@@ -360,6 +497,9 @@ async def create_product_review(
     - tasteRating: 1-10 (optional)
     - priceRating: 1-10 (optional)
     - presentationRating: 1-10 (optional)
+
+    Moderation: the text is checked by AI. A held review is saved with
+    status "pending" and stays hidden until an admin approves it.
 
     Authentication: Bearer token optional (for authenticated reviews).
     """
@@ -383,12 +523,20 @@ async def create_product_review(
         product_id=review_data.productId,
     )
 
+    # AI moderation (A-2): abusive or spam reviews are held for an admin.
+    verdict = await moderate_review(review_data.review, product.name)
+    review.status = verdict.status
+    review.moderation_reason = verdict.reason
+
     db.add(review)
     db.commit()
     db.refresh(review)
 
     # Load relationships
     db.refresh(review, ['user', 'product'])
+
+    if review.status == REVIEW_APPROVED:
+        background_tasks.add_task(refresh_summary_in_background, "product", review.product_id)
 
     return review
 
@@ -397,6 +545,7 @@ async def create_product_review(
 async def update_product_review(
     review_id: int,
     review_data: ProductReviewUpdate,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -452,11 +601,20 @@ async def update_product_review(
         db_field = field_mapping.get(field_name, field_name)
         setattr(review, db_field, value)
 
+    # Edited text is moderated again, except when an admin edits it.
+    # An admin-rejected review stays rejected.
+    if "review" in update_data and not current_user.is_admin and review.status != REVIEW_REJECTED:
+        verdict = await moderate_review(review.review, review.product.name)
+        review.status = verdict.status
+        review.moderation_reason = verdict.reason
+
     db.commit()
     db.refresh(review)
 
     # Load relationships
     db.refresh(review, ['user', 'product'])
+
+    background_tasks.add_task(refresh_summary_in_background, "product", review.product_id)
 
     return review
 
@@ -464,6 +622,7 @@ async def update_product_review(
 @router.delete("/product/{review_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_product_review(
     review_id: int,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -494,7 +653,57 @@ async def delete_product_review(
             detail="Cannot delete anonymous reviews"
         )
 
+    target_id = review.product_id
     db.delete(review)
     db.commit()
+    background_tasks.add_task(refresh_summary_in_background, "product", target_id)
 
     return None
+
+
+# ============================================================
+# Admin moderation decisions (A-2)
+# ============================================================
+
+@router.post("/bakery/{review_id}/approve", response_model=BakeryReviewResponse)
+def approve_bakery_review(
+    review_id: int,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_current_admin_user),
+):
+    """Admin: publish a held (or rejected) bakery review."""
+    return _set_status(db, BakeryReview, review_id, REVIEW_APPROVED, ["user", "bakery"], "bakery", background_tasks)
+
+
+@router.post("/bakery/{review_id}/reject", response_model=BakeryReviewResponse)
+def reject_bakery_review(
+    review_id: int,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_current_admin_user),
+):
+    """Admin: hide a bakery review. It is kept, and the author still sees it as rejected."""
+    return _set_status(db, BakeryReview, review_id, REVIEW_REJECTED, ["user", "bakery"], "bakery", background_tasks)
+
+
+@router.post("/product/{review_id}/approve", response_model=ProductReviewResponse)
+def approve_product_review(
+    review_id: int,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_current_admin_user),
+):
+    """Admin: publish a held (or rejected) product review."""
+    return _set_status(db, ProductReview, review_id, REVIEW_APPROVED, ["user", "product"], "product", background_tasks)
+
+
+@router.post("/product/{review_id}/reject", response_model=ProductReviewResponse)
+def reject_product_review(
+    review_id: int,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_current_admin_user),
+):
+    """Admin: hide a product review. It is kept, and the author still sees it as rejected."""
+    return _set_status(db, ProductReview, review_id, REVIEW_REJECTED, ["user", "product"], "product", background_tasks)

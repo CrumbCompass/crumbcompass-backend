@@ -13,6 +13,7 @@ os.environ["DATABASE_URL"] = f"sqlite:///{os.path.join(_TMP_DIR, 'test.db')}"
 os.environ["SUPABASE_URL"] = ""
 os.environ["SUPABASE_KEY"] = ""
 os.environ["REDIS_URL"] = ""
+os.environ["ANTHROPIC_API_KEY"] = ""  # AI is faked per test (tests/test_ai_*.py)
 os.environ["ENVIRONMENT"] = "test"
 
 import pytest  # noqa: E402

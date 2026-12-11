@@ -344,6 +344,15 @@ Uses **Supabase Auth** for:
 | `BACKEND_CORS_ORIGINS` | Yes | Allowed origins | `["http://localhost:5173"]` |
 | `REDIS_URL` | No | Redis cache URL | `redis://localhost:6379/0` |
 | `ENVIRONMENT` | No | Environment name | `development` or `production` |
+| `ANTHROPIC_API_KEY` | No (AI off when empty) | Anthropic API key for AI review moderation and summaries, server only. Empty: reviews publish unmoderated, no summaries | `sk-ant-...` |
+| `AI_MODERATION_MODEL` | No | Model that screens new and edited reviews | `claude-haiku-5-5` (default) |
+| `AI_SUMMARY_MODEL` | No | Model that writes the per-bakery/product summary | `claude-opus-5-5` (default) |
+| `AI_SUMMARY_MIN_REVIEWS` | No | Approved reviews needed before a summary is made | `3` (default) |
+
+### AI review moderation and summaries (A-2, A-3)
+
+- **Moderation:** every new review, and every edit of a review's text by its author, is checked by `AI_MODERATION_MODEL` before it is saved. Abuse, personal data, spam and off-topic text are saved with `status: "pending"` and stay hidden (lists, ratings, top lists) until an admin calls `POST /reviews/{bakery|product}/{id}/approve` (or `/reject`). The queue is `GET /reviews/moderation`. If the API is down, the review is published and a warning is logged.
+- **Summaries:** stored in `review_summary` and read by `GET /reviews/summary/{bakery|product}/{id}`. They are rebuilt in the background after an approved review is added, edited, deleted, approved or rejected, and only when the approved reviews actually changed. After first setting the key, an admin runs `POST /reviews/summaries/refresh` once to build summaries for existing reviews.
 
 ---
 

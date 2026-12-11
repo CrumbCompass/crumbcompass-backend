@@ -11,7 +11,7 @@ from app.schemas.product import ProductCreate, ProductUpdate, ProductResponse
 from app.models.product_models import Product
 from app.models.bakery_models import Bakery
 from app.models.category_models import Subcategory
-from app.models.review_models import ProductReview
+from app.models.review_models import ProductReview, REVIEW_APPROVED
 from app.models.user_models import User
 from app.core.security import get_current_admin_user
 from app.utils.caching import cache_endpoint
@@ -39,6 +39,7 @@ def get_top_rated_products(
             func.avg(ProductReview.overall_rating).label("avg_rating"),
             func.count(ProductReview.id).label("review_count"),
         )
+        .filter(ProductReview.status == REVIEW_APPROVED)
         .group_by(ProductReview.product_id)
         .subquery()
     )
@@ -421,7 +422,11 @@ def _get_product_stats(db: Session, product_id: int) -> dict:
     - review_count: Total number of reviews
     - ratings: Detailed breakdown of taste, price, and presentation
     """
-    reviews = db.query(ProductReview).filter(ProductReview.product_id == product_id).all()
+    reviews = (
+        db.query(ProductReview)
+        .filter(ProductReview.product_id == product_id, ProductReview.status == REVIEW_APPROVED)
+        .all()
+    )
 
     if not reviews:
         return {

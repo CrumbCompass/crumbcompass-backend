@@ -10,7 +10,7 @@ from app.api.deps import get_db
 from app.core.security import get_current_admin_user
 from app.schemas.bakery import BakeryCreate, BakeryUpdate, BakeryResponse
 from app.models.bakery_models import Bakery
-from app.models.review_models import BakeryReview
+from app.models.review_models import BakeryReview, REVIEW_APPROVED
 from app.models.user_models import User
 
 router = APIRouter()
@@ -36,6 +36,7 @@ def get_top_rated_bakeries(
             func.avg(BakeryReview.overall_rating).label("avg_rating"),
             func.count(BakeryReview.id).label("review_count"),
         )
+        .filter(BakeryReview.status == REVIEW_APPROVED)
         .group_by(BakeryReview.bakery_id)
         .subquery()
     )
@@ -324,7 +325,11 @@ def _get_bakery_stats(db: Session, bakery_id: int) -> dict:
     Returns:
         dict with average_rating, review_count, and individual rating averages
     """
-    reviews = db.query(BakeryReview).filter(BakeryReview.bakery_id == bakery_id).all()
+    reviews = (
+        db.query(BakeryReview)
+        .filter(BakeryReview.bakery_id == bakery_id, BakeryReview.status == REVIEW_APPROVED)
+        .all()
+    )
 
     if not reviews:
         return {
