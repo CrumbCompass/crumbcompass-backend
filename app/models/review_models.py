@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Text, ForeignKey, DateTime, Index, CheckConstraint
+from sqlalchemy import Column, Integer, String, Text, ForeignKey, DateTime, Index, CheckConstraint, UniqueConstraint
 from sqlalchemy.orm import relationship, declared_attr
 from app.core.database import Base 
 from datetime import datetime, timedelta
@@ -7,11 +7,11 @@ def utc_plus_2():
     """Return current time in UTC+2 timezone"""
     return datetime.utcnow() + timedelta(hours=2)
 
-from datetime import datetime, timedelta
+REVIEW_APPROVED = "approved"
+REVIEW_PENDING = "pending"
+REVIEW_REJECTED = "rejected"
+REVIEW_STATUSES = (REVIEW_APPROVED, REVIEW_PENDING, REVIEW_REJECTED)
 
-def utc_plus_2():
-    """Return current time in UTC+2 timezone"""
-    return datetime.utcnow() + timedelta(hours=2)
 
 class BaseReview:
     """Base class for review models with common attributes"""
@@ -26,6 +26,11 @@ class BaseReview:
     
     created_at = Column(DateTime, default=utc_plus_2)
     updated_at = Column(DateTime, default=utc_plus_2, onupdate=utc_plus_2)
+
+    # Moderation (A-2): only 'approved' reviews are public and count in ratings.
+    # 'pending' = held by AI moderation for an admin; 'rejected' = an admin hid it.
+    status = Column(String(16), nullable=False, default=REVIEW_APPROVED, server_default=REVIEW_APPROVED)
+    moderation_reason = Column(Text, nullable=True)
     
     # Define a constraint to ensure ratings are between 1 and 10
     __abstract__ = True
@@ -57,6 +62,7 @@ class BakeryReview(Base, BaseReview):
         CheckConstraint('location_rating IS NULL OR location_rating BETWEEN 1 AND 10', name='check_bakery_location_rating'),
         Index('idx_bakery_review_bakery_id', 'bakery_id'),
         Index('idx_bakery_review_user_id', 'user_id'),
+        CheckConstraint("status IN ('approved', 'pending', 'rejected')", name='check_bakery_review_status'),
     )
     
     def __init__(self, review, overall_rating, service_rating, price_rating, 
@@ -116,6 +122,7 @@ class ProductReview(Base, BaseReview):
         CheckConstraint('presentation_rating IS NULL OR presentation_rating BETWEEN 1 AND 10', name='check_product_presentation_rating'),
         Index('idx_product_review_product_id', 'product_id'),
         Index('idx_product_review_user_id', 'user_id'),
+        CheckConstraint("status IN ('approved', 'pending', 'rejected')", name='check_product_review_status'),
     )
     
     def __init__(self, review, overall_rating, taste_rating, price_rating, 
@@ -147,3 +154,33 @@ class ProductReview(Base, BaseReview):
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'updated_at': self.updated_at.isoformat() if self.updated_at else None
         }
+
+
+class ReviewSummary(Base):
+    """AI summary of the approved reviews of one bakery or one product (A-3).
+
+    Regenerated in the background when that target's approved reviews change,
+    never on a page view. source_hash identifies the reviews it was built from,
+    so an unchanged set is not sent to the model again.
+    """
+    __tablename__ = 'review_summary'
+
+    id = Column(Integer, primary_key=True)
+    bakery_id = Column(Integer, ForeignKey('bakery.id', ondelete='CASCADE'), nullable=True)
+    product_id = Column(Integer, ForeignKey('product.id', ondelete='CASCADE'), nullable=True)
+    summary = Column(Text, nullable=False)
+    review_count = Column(Integer, nullable=False)
+    source_hash = Column(String(64), nullable=False)
+    model = Column(String(64), nullable=False)
+    generated_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+    __table_args__ = (
+        UniqueConstraint('bakery_id', name='review_summary_bakery_id_key'),
+        UniqueConstraint('product_id', name='review_summary_product_id_key'),
+        CheckConstraint(
+            '(bakery_id IS NULL) <> (product_id IS NULL)', name='check_review_summary_one_target'
+        ),
+    )
+
+    def __repr__(self):
+        return f'<ReviewSummary bakery={self.bakery_id} product={self.product_id}>'

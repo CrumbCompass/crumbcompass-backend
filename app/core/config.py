@@ -49,6 +49,17 @@ class Settings(BaseSettings):
             raise ValueError(f"{info.field_name} must start with {expected}")
         return value
 
+    # AI features (STATUS A-2 moderation, A-3 summaries), via the Anthropic API.
+    # Server-side only. Empty = AI off: new reviews are published unmoderated
+    # and no summaries are generated.
+    ANTHROPIC_API_KEY: str = ""
+    AI_MODERATION_MODEL: str = "claude-haiku-5-5"
+    AI_SUMMARY_MODEL: str = "claude-opus-5-5"
+    # A bakery or product needs this many approved reviews before it gets a summary.
+    AI_SUMMARY_MIN_REVIEWS: int = 3
+    # Newest approved reviews sent to the model per summary.
+    AI_SUMMARY_MAX_REVIEWS: int = 150
+
     # CORS Configuration
     # Add frontend URLs that should be allowed to access the API
     BACKEND_CORS_ORIGINS: List[str] = [
