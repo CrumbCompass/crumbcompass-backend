@@ -43,6 +43,7 @@ COPY ./app ./app
 # Migrations, so a release step can run `alembic upgrade head` from this image (I-2)
 COPY ./alembic.ini ./alembic.ini
 COPY ./alembic ./alembic
+COPY ./scripts/start.sh ./start.sh
 
 # Create non-root user for security
 RUN useradd -m -u 1000 appuser && chown -R appuser:appuser /app
@@ -53,12 +54,8 @@ EXPOSE 8000
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
-    CMD curl -f http://localhost:8000/health || exit 1
+    CMD curl -f "http://localhost:${PORT:-8000}/health" || exit 1
 
-# Run the application
-# Use uvicorn with proper settings for production
-CMD ["uvicorn", "app.main:app", \
-     "--host", "0.0.0.0", \
-     "--port", "8000", \
-     "--workers", "4", \
-     "--log-level", "info"]
+# Run the application: uvicorn on $PORT (default 8000), optional migrations first.
+# See scripts/start.sh for PORT, WEB_CONCURRENCY and RUN_MIGRATIONS_ON_START.
+CMD ["./start.sh"]
