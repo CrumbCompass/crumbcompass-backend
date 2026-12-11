@@ -13,6 +13,13 @@ from pydantic import (
     AliasPath,
 )
 from pydantic.alias_generators import to_snake
+from typing import Literal
+
+ReviewStatus = Literal["approved", "pending", "rejected"]
+_STATUS_HELP = (
+    "approved = public; pending = held by AI moderation until an admin approves it; "
+    "rejected = hidden by an admin"
+)
 
 
 # Response fields are camelCase but the ORM columns are snake_case. Read
@@ -71,6 +78,8 @@ class BakeryReviewInDB(BakeryReviewBase):
     id: int
     created_at: datetime
     updated_at: datetime
+    status: ReviewStatus = Field("approved", description=_STATUS_HELP)
+    moderationReason: Optional[str] = Field(None, description="Why AI moderation held the review (admins)")
 
     model_config = _REVIEW_FROM_ORM
 
@@ -141,6 +150,8 @@ class ProductReviewInDB(ProductReviewBase):
     id: int
     created_at: datetime
     updated_at: datetime
+    status: ReviewStatus = Field("approved", description=_STATUS_HELP)
+    moderationReason: Optional[str] = Field(None, description="Why AI moderation held the review (admins)")
 
     model_config = _REVIEW_FROM_ORM
 
@@ -165,3 +176,22 @@ class ProductReviewResponse(ProductReviewInDB):
     )
 
     model_config = _REVIEW_FROM_ORM
+
+
+# ============================================================
+# AI review summary (A-3)
+# ============================================================
+
+class ReviewSummaryResponse(BaseModel):
+    """AI summary of a bakery's or product's approved reviews. summary is null until there is one."""
+
+    summary: Optional[str] = None
+    reviewCount: int = 0
+    generatedAt: Optional[datetime] = None
+
+
+class ModerationQueueResponse(BaseModel):
+    """Reviews held by AI moderation, waiting for an admin."""
+
+    bakeryReviews: list[BakeryReviewResponse]
+    productReviews: list[ProductReviewResponse]
