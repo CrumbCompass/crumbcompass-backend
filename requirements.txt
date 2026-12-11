@@ -16,6 +16,9 @@ greenlet==3.2.1
 
 # Authentication (Supabase)
 
+# AI review moderation and summaries (A-2, A-3)
+anthropic==2.20.0
+
 # Caching
 redis==5.2.1
 

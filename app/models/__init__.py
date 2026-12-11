@@ -12,7 +12,7 @@ from .bakery_models import Bakery
 from .product_models import Product
 
 # Finally import models with relationships to multiple models
-from .review_models import BakeryReview, ProductReview
+from .review_models import BakeryReview, ProductReview, ReviewSummary
 
 # Define __all_models__ for Flask-Migrate
 __all_models__ = [
@@ -22,5 +22,6 @@ __all_models__ = [
     'Bakery',
     'Product',
     'BakeryReview',
-    'ProductReview'
+    'ProductReview',
+    'ReviewSummary',
 ]
