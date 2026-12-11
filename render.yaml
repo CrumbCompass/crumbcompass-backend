@@ -1,0 +1,44 @@
+# Render Blueprint: the staging backend (STATUS I-4).
+# Create it once in the Render dashboard: New > Blueprint > this repo.
+# Secrets (sync: false) are asked for during that first setup only; change them
+# later under the service's Environment tab. Never commit their values.
+services:
+  - type: web
+    name: crumbcompass-api-staging
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    region: frankfurt
+    plan: free # spins down when idle; first request after that takes ~1 min
+    branch: main
+    # Deploy a merge to main only after its GitHub Actions checks pass.
+    autoDeployTrigger: checksPass
+    healthCheckPath: /health
+    envVars:
+      - key: ENVIRONMENT
+        value: staging
+      # Free instances have no pre-deploy step, so the container runs
+      # `alembic upgrade head` before uvicorn starts (scripts/start.sh).
+      # On a paid plan, replace this with: preDeployCommand: alembic upgrade head
+      - key: RUN_MIGRATIONS_ON_START
+        value: "1"
+      - key: WEB_CONCURRENCY
+        value: "1" # 512 MB instance
+      # The STAGING Supabase project, never production.
+      # Use the Session pooler URI (Supabase > Connect > Session pooler,
+      # host *.pooler.supabase.com:5432): the direct db.*.supabase.co host is IPv6-only.
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_KEY # sb_publishable_...
+        sync: false
+      - key: SUPABASE_SECRET_KEY # sb_secret_...
+        sync: false
+      # Leave empty until the web has a reset-password page (Supabase then uses its Site URL)
+      - key: PASSWORD_RESET_REDIRECT_URL
+        sync: false
+      # JSON list of the staging web origin(s), e.g. ["https://crumbcompass-staging.vercel.app"]
+      - key: BACKEND_CORS_ORIGINS
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
