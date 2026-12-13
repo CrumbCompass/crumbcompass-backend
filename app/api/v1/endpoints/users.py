@@ -86,7 +86,7 @@ async def create_user(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Could not save the user profile; the user was not created"
-        )
+        ) from None
     db.refresh(new_user)
     return new_user
 
@@ -338,4 +338,4 @@ async def change_password(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Password change failed: {str(e)}"
-        )
+        ) from e
