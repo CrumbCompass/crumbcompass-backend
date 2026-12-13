@@ -366,7 +366,7 @@ Uses **Supabase Auth** for:
 
 ### Database
 - **sqlalchemy** - ORM
-- **psycopg2-binary** - PostgreSQL driver
+- **psycopg** (v3) - PostgreSQL driver
 - **supabase** - Supabase client
 
 ### Utilities
