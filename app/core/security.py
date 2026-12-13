@@ -76,7 +76,7 @@ class SupabaseAuth:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail=f"Authentication service unreachable: {e}"
-            )
+            ) from e
 
     @staticmethod
     def _error_message(response: httpx.Response) -> str:
@@ -231,7 +231,7 @@ class SupabaseAuth:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail=f"Authentication service unreachable: {e}"
-            )
+            ) from e
 
         if response.status_code == status.HTTP_401_UNAUTHORIZED:
             raise HTTPException(
@@ -299,7 +299,7 @@ class SupabaseAuth:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail=f"Authentication service unreachable: {e}"
-            )
+            ) from e
 
         if response.status_code >= 400:
             raise HTTPException(
@@ -653,7 +653,7 @@ async def get_current_user_optional(
         token = credentials.credentials
         supabase_user = await auth_client.verify_token(token)
         return find_profile(db, supabase_user)
-    except:
+    except Exception:  # noqa: S110 - optional auth: any failure means anonymous
         pass
 
     return None

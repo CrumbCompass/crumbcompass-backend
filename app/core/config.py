@@ -68,7 +68,7 @@ class Settings(BaseSettings):
     ]
 
     # Security
-    SECRET_KEY: str = "change-this-in-production-use-secrets-manager"
+    SECRET_KEY: str = "change-this-in-production-use-secrets-manager"  # noqa: S105 - placeholder, unused
 
     # Caching Configuration
     # Redis URL for caching (optional - falls back to in-memory if not provided)

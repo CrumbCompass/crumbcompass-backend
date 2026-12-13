@@ -119,7 +119,7 @@ def get_bulk_bakery_stats(
     except ValueError:
         raise HTTPException(
             status_code=400, detail="IDs must be a comma-separated list of integers"
-        )
+        ) from None
 
     if not id_list:
         raise HTTPException(status_code=400, detail="No valid IDs provided")
@@ -140,8 +140,7 @@ def get_bulk_bakery_stats(
 
             stats = _get_bakery_stats(db, bakery_id)
             stats_list.append({"bakery_id": bakery_id, **stats})
-        except Exception:
-            # Log error but continue processing other bakeries
+        except Exception:  # noqa: S112 - one bad bakery must not fail the whole batch
             continue
 
     return {"stats": stats_list}

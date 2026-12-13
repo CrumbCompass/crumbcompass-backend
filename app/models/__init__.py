@@ -4,15 +4,15 @@
 # Instead, simply import models in the correct dependency order
 
 # First import models without relationships to other models
-from .user_models import User
-from .category_models import Category, Subcategory
+from .user_models import User  # noqa: F401 - imported to register the tables
+from .category_models import Category, Subcategory  # noqa: F401
 
 # Then import models with relationships
-from .bakery_models import Bakery
-from .product_models import Product
+from .bakery_models import Bakery  # noqa: F401
+from .product_models import Product  # noqa: F401
 
 # Finally import models with relationships to multiple models
-from .review_models import BakeryReview, ProductReview, ReviewSummary
+from .review_models import BakeryReview, ProductReview, ReviewSummary  # noqa: F401
 
 # Define __all_models__ for Flask-Migrate
 __all_models__ = [
