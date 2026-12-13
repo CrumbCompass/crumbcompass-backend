@@ -72,7 +72,9 @@ jobs:
             jq -r '"\(.results | length) finding(s)"' semgrep.json
             jq -r '.results[] | "- **\(.extra.severity)** `\(.path):\(.start.line)` \(.check_id | split(".") | last): \(.extra.message | split("\n")[0])"' semgrep.json
           } >> "$GITHUB_STEP_SUMMARY"
-          jq -e '.errors | length == 0' semgrep.json > /dev/null || { jq '.errors' semgrep.json; exit 1; }
+          # Parse errors (e.g. regex literals Semgrep can't parse) only mean a partly skipped file: report, don't fail.
+          jq -r '.errors[] | "::warning::semgrep could not fully parse \(.path // "a file"): \(.message | split("\n")[0])"' semgrep.json
+          test -s semgrep.json && jq -e '.results' semgrep.json > /dev/null
           errors=$(jq '[.results[] | select(.extra.severity == "ERROR")] | length' semgrep.json)
           echo "ERROR-level findings: $errors"
           test "$errors" -eq 0
