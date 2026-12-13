@@ -31,7 +31,7 @@ def _commit_or_409(db: Session, detail: str) -> None:
         db.commit()
     except IntegrityError:
         db.rollback()
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail)
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail) from None
 
 
 # ============================================================

@@ -1,7 +1,7 @@
 """
 Product endpoints for CrumbCompass API
 """
-from typing import List, Optional
+from typing import List
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 from sqlalchemy import func

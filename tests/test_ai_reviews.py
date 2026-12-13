@@ -10,7 +10,7 @@ import pytest
 
 import app.services.ai_reviews as ai
 from app.core.config import settings
-from app.models import Bakery, BakeryReview, Product, ProductReview, ReviewSummary
+from app.models import Bakery, BakeryReview, Product, ReviewSummary
 
 API = "/api/v1"
 PUBLISH = {"decision": "publish", "category": "none", "reason": ""}
