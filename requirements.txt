@@ -1,7 +1,7 @@
 # FastAPI Core Dependencies
-fastapi==0.115.5
+fastapi==0.168.0
 uvicorn[standard]==0.34.0
-python-multipart==0.0.20
+python-multipart==0.0.34
 
 # Data Validation
 pydantic>=2.10.6
@@ -27,13 +27,13 @@ passlib[bcrypt]==1.7.4
 bcrypt>=4.0,<5  # passlib 1.7.4 breaks with bcrypt 5.x (seed script crashes)
 
 # Utilities
-python-dotenv==1.0.1
+python-dotenv==1.2.4
 
 # Testing
-pytest==8.3.4
-pytest-asyncio==0.25.2
-pytest-cov==6.0.0
-pytest-mock==3.14.0
+pytest==9.2.0
+pytest-asyncio==1.5.0
+pytest-cov==7.1.0
+pytest-mock==3.17.0
 httpx==0.28.1
 
 # Code Quality (Optional)

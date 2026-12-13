@@ -5,7 +5,7 @@ Provides Redis-based caching with fallback to in-memory caching for development.
 """
 import json
 import hashlib
-from typing import Optional, Callable, Any
+from typing import Optional, Callable
 from functools import wraps
 import redis
 from fastapi import Request
@@ -206,7 +206,7 @@ def generate_request_cache_key(request: Request, prefix: str = "endpoint") -> st
     # Create hash of query params to keep key length manageable
     if query_params:
         params_str = json.dumps(query_params, sort_keys=True)
-        params_hash = hashlib.md5(params_str.encode()).hexdigest()
+        params_hash = hashlib.md5(params_str.encode(), usedforsecurity=False).hexdigest()
         return f"{prefix}:{request.method}:{request.url.path}:{params_hash}"
 
     return f"{prefix}:{request.method}:{request.url.path}"

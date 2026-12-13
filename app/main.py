@@ -130,7 +130,8 @@ if __name__ == "__main__":
 
     uvicorn.run(
         "app.main:app",
-        host="0.0.0.0",
+        # Local dev entry point only; production runs scripts/start.sh.
+        host="0.0.0.0",  # noqa: S104  # nosec B104
         port=8000,
         reload=True,  # Auto-reload on code changes
         log_level="info",

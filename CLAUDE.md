@@ -10,7 +10,11 @@ The CrumbCompass REST API: FastAPI + SQLAlchemy on Supabase Postgres, Supabase A
 - `uvicorn app.main:app --reload --port 8000`: run. Swagger at http://localhost:8000/docs, health at `/health`.
 - `pytest`: the test suite. It forces SQLite and stubs Supabase (`tests/conftest.py`), so it needs no secrets and never touches the real database.
 
-**Checks before a PR:** `pytest` (CI runs the same). New or changed routes need a test.
+- `ruff check .`: lint (rules in `ruff.toml`). `pip install ruff==0.17.7` to match CI.
+
+**Checks before a PR:** `ruff check . && pytest` (CI runs the same). New or changed routes need a test.
+
+CI also runs `.github/workflows/security.yml` on every PR: `pip-audit` (vulnerable dependencies), `bandit` and `semgrep` (code), `gitleaks` (secrets in the whole history) and a Docker build with a `/health` smoke test and a Grype image scan. All of them must pass. A new advisory against an existing dependency turns them red too: upgrade the package in `requirements.txt` and run `pytest`.
 
 ## Layout
 
