@@ -2,7 +2,7 @@
 
 FastAPI backend for the CrumbCompass bakery review system.
 
-**Status**: ✅ **Production Ready** - Migration complete, all features implemented
+**Status**: Staging is live on Render (Frankfurt) against the Supabase project `crumbcompass-staging`. Production is not set up yet. Hosting: [crumbcompass-docs `DEPLOY.md`](https://github.com/CrumbCompass/crumbcompass-docs/blob/master/DEPLOY.md); CI checks: [`CI.md`](https://github.com/CrumbCompass/crumbcompass-docs/blob/master/CI.md); what's left for v1.0: [`STATUS.md`](https://github.com/CrumbCompass/crumbcompass-docs/blob/master/STATUS.md).
 
 ---
 
@@ -15,7 +15,7 @@ FastAPI backend for the CrumbCompass bakery review system.
 - [x] All 5 Pydantic schemas (Bakery, Product, Review, Category, User)
 - [x] All 6 FastAPI routers migrated (62 endpoints total)
 - [x] Supabase Auth integration complete
-- [x] All models migrated to SQLAlchemy 2.0
+- [x] All models migrated to SQLAlchemy 2.x (2.1, psycopg 3 driver)
 - [x] Caching infrastructure (Redis + in-memory fallback)
 - [x] Validators utility module
 - [x] Structured logging with file rotation
@@ -283,13 +283,7 @@ tail -f logs/crumbcompass_errors.log # Error log
 
 ### Migrations
 
-Database schema managed through Supabase dashboard or SQL editor.
-
-For local development with Alembic:
-```bash
-alembic revision --autogenerate -m "Description"
-alembic upgrade head
-```
+The schema is owned by Alembic (`alembic/versions/`); every model change ships with a migration. How to write one: [`alembic/README.md`](alembic/README.md). `alembic` reads `DATABASE_URL`, so override it for local work (`DATABASE_URL=sqlite:///./local.db alembic upgrade head`) and never run `upgrade`/`stamp` against the real database without a human's OK. On Render the container runs `alembic upgrade head` before starting (`RUN_MIGRATIONS_ON_START=1`, `scripts/start.sh`).
 
 ---
 
@@ -384,43 +378,23 @@ Uses **Supabase Auth** for:
 
 ## 🚢 Deployment
 
-### Railway (Recommended for Quick Deploy)
-
-1. Push to GitHub
-2. Connect repo to Railway
-3. Add environment variables
-4. Deploy automatically on push
-
-**Cost**: Free tier or ~$5/month
-
-### AWS (Production)
-
-1. **RDS PostgreSQL** (db.t3.micro) - $15/month
-2. **EC2** (t3.micro) with Docker - $10/month
-3. **Supabase Auth** - Free (unlimited users)
-
-**Total**: ~$25/month
+Staging runs on Render from the Blueprint in [`render.yaml`](render.yaml): a free Frankfurt Docker service, `crumbcompass-api-staging`, that deploys itself after the GitHub checks pass on `main`, runs migrations on start and is health-checked on `/health`. Secrets (`DATABASE_URL`, `SUPABASE_*`, `ANTHROPIC_API_KEY`, `BACKEND_CORS_ORIGINS`, ...) are set in the Render dashboard, never in the repo. Full setup and the production plan: [crumbcompass-docs `DEPLOY.md`](https://github.com/CrumbCompass/crumbcompass-docs/blob/master/DEPLOY.md) and [`CI.md`](https://github.com/CrumbCompass/crumbcompass-docs/blob/master/CI.md).
 
 ---
 
 ## 📚 Documentation
 
 ### Directory-Specific Guides
-- [Models README](app/models/README.md) - Database models
-- [Schemas README](app/schemas/README.md) - Pydantic schemas
 - [Endpoints README](app/api/v1/endpoints/README.md) - API endpoints
-- [Core README](app/core/README.md) - Core configuration
-- [Utils README](app/utils/README.md) - Utility modules
 
-### Migration Guides
-- [COMPLETE_MISSING_FEATURES.md](COMPLETE_MISSING_FEATURES.md) - Comprehensive comparison
-- [SUPABASE_SETUP_GUIDE.md](SUPABASE_SETUP_GUIDE.md) - Database setup
-- [AUTH_SETUP_GUIDE.md](AUTH_SETUP_GUIDE.md) - Authentication setup
+### Other guides
+- [alembic/README.md](alembic/README.md) - Schema migrations
+- [DOCKER.md](DOCKER.md) - Running in Docker
 
 ### External Resources
 - [FastAPI Documentation](https://fastapi.tiangolo.com/)
 - [Pydantic Documentation](https://docs.pydantic.dev/)
-- [SQLAlchemy 2.0 Documentation](https://docs.sqlalchemy.org/en/20/)
+- [SQLAlchemy 2.1 Documentation](https://docs.sqlalchemy.org/en/21/)
 - [Supabase Documentation](https://supabase.com/docs)
 
 ---
@@ -430,20 +404,17 @@ Uses **Supabase Auth** for:
 DTU student project. Team: MortenBeck + 3 collaborators
 
 ### Workflow
-1. Create feature branch
-2. Make changes
-3. Write tests
-4. Run `ruff format .` and `pytest`
-5. Push and create PR
-6. Merge after review
+The shared workflow (branches, checks, who merges) is in [crumbcompass-docs `claude/WORKFLOW.md`](https://github.com/CrumbCompass/crumbcompass-docs/blob/master/claude/WORKFLOW.md). In short: branch, add a test for every new or changed route, run `ruff check . && pytest`, open a PR, and Morten or Vincent merges once CI is green. Code or infra changes update the docs in the same piece of work.
 
 ---
 
 ## 🔗 Related Repositories
 
-- **Frontend**: [crumbcompass-web](https://github.com/MortenBeck/crumbcompass-web)
-- **iOS**: [crumbcompass-ios](https://github.com/MortenBeck/crumbcompass-ios)
-- **Android**: [crumbcompass-android](https://github.com/MortenBeck/crumbcompass-android)
+- **Frontend**: [crumbcompass-web](https://github.com/CrumbCompass/crumbcompass-web)
+- **E2E tests**: [crumbcompass-e2e-tests](https://github.com/CrumbCompass/crumbcompass-e2e-tests)
+- **Docs**: [crumbcompass-docs](https://github.com/CrumbCompass/crumbcompass-docs)
+- **iOS**: [crumbcompass-ios](https://github.com/CrumbCompass/crumbcompass-ios)
+- **Android**: [crumbcompass-android](https://github.com/CrumbCompass/crumbcompass-android)
 
 ---
 
@@ -454,6 +425,6 @@ DTU student project. Team: MortenBeck + 3 collaborators
 
 ---
 
-**Last Updated**: 2025-12-23
-**Version**: 2.0.0 (FastAPI - Production Ready)
+**Last Updated**: 2026-12-13
+**Version**: 2.0.0 (FastAPI)
 **Migration**: Flask → FastAPI Complete ✅
