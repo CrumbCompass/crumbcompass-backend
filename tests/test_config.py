@@ -39,3 +39,27 @@ def test_keys_in_the_wrong_slot_are_refused():
 def test_legacy_service_role_name_is_no_longer_read(monkeypatch):
     monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "sb_secret_from_old_name")
     assert make().SUPABASE_SECRET_KEY == ""
+
+
+PROD = dict(
+    ENVIRONMENT="production",
+    SUPABASE_URL="https://example.supabase.co",
+    SUPABASE_KEY="sb_publishable_abc",
+    SUPABASE_SECRET_KEY="sb_secret_xyz",
+)
+
+
+def test_production_starts_with_postgres_and_supabase():
+    s = Settings(_env_file=None, DATABASE_URL="postgresql://u:p@host:5432/postgres", **PROD)
+    assert s.ENVIRONMENT == "production"
+
+
+def test_production_refuses_sqlite():
+    with pytest.raises(ValidationError, match="postgresql"):
+        Settings(_env_file=None, DATABASE_URL="sqlite:///./local.db", **PROD)
+
+
+def test_production_refuses_missing_supabase_settings():
+    env = {**PROD, "SUPABASE_SECRET_KEY": ""}
+    with pytest.raises(ValidationError, match="SUPABASE_SECRET_KEY"):
+        Settings(_env_file=None, DATABASE_URL="postgresql://u:p@host:5432/postgres", **env)
