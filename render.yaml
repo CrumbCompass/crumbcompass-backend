@@ -48,7 +48,12 @@ services:
         sync: false
 
   # PRODUCTION (crumbcompass.dk, reached through the Vercel /api rewrite).
-  # Paid instance: never sleeps, and has a pre-deploy step for migrations.
+  # Free plan for now (Morten, 2026-12-14): it sleeps after 15 minutes without
+  # traffic and the next request waits about a minute. Staging and production
+  # share the workspace's 750 free instance hours a month (a sleeping service
+  # uses none); if they run out, both are suspended until the month ends.
+  # Moving to a paid plan: plan: starter, and replace RUN_MIGRATIONS_ON_START
+  # with preDeployCommand: alembic upgrade head.
   # Not deployed on merge: the "Deploy production" workflow in this repo
   # deploys a commit whose checks all passed, after a human approves it.
   - type: web
@@ -56,18 +61,19 @@ services:
     runtime: docker
     dockerfilePath: ./Dockerfile
     region: frankfurt
-    plan: starter # 0.5 CPU, 512 MB, $7/month
+    plan: free
     branch: main
     autoDeployTrigger: off
-    # Runs in the new image before it takes traffic; if it fails, the old
-    # version keeps serving. RUN_MIGRATIONS_ON_START stays unset here.
-    preDeployCommand: alembic upgrade head
     healthCheckPath: /health
     envVars:
       # Production refuses to start unless DATABASE_URL (postgresql) and all
       # SUPABASE_* values are set (app/core/config.py).
       - key: ENVIRONMENT
         value: production
+      # Free instances have no pre-deploy step: migrate before uvicorn starts.
+      # A failed migration fails the deploy and the old version keeps serving.
+      - key: RUN_MIGRATIONS_ON_START
+        value: "1"
       - key: WEB_CONCURRENCY
         value: "1" # 512 MB instance
       # The PRODUCTION Supabase project (CRUMB.COMPASS), Session pooler URI.
