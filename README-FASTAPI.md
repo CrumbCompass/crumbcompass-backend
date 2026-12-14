@@ -2,7 +2,7 @@
 
 FastAPI backend for the CrumbCompass bakery review system.
 
-**Status**: Staging is live on Render (Frankfurt) against the Supabase project `crumbcompass-staging`. Production is not set up yet. Hosting: [crumbcompass-docs `DEPLOY.md`](https://github.com/CrumbCompass/crumbcompass-docs/blob/master/DEPLOY.md); CI checks: [`CI.md`](https://github.com/CrumbCompass/crumbcompass-docs/blob/master/CI.md); what's left for v1.0: [`STATUS.md`](https://github.com/CrumbCompass/crumbcompass-docs/blob/master/STATUS.md).
+**Status**: Staging is live on Render (Frankfurt) against the Supabase project `crumbcompass-staging`. Production is not set up yet. Hosting: [crumbcompass-docs `DEPLOY.md`](https://github.com/CrumbCompass/crumbcompass-docs/blob/main/DEPLOY.md); CI checks: [`CI.md`](https://github.com/CrumbCompass/crumbcompass-docs/blob/main/CI.md); what's left for v1.0: [`STATUS.md`](https://github.com/CrumbCompass/crumbcompass-docs/blob/main/STATUS.md).
 
 ---
 
@@ -378,7 +378,7 @@ Uses **Supabase Auth** for:
 
 ## 🚢 Deployment
 
-Staging runs on Render from the Blueprint in [`render.yaml`](render.yaml): a free Frankfurt Docker service, `crumbcompass-api-staging`, that deploys itself after the GitHub checks pass on `main`, runs migrations on start and is health-checked on `/health`. Secrets (`DATABASE_URL`, `SUPABASE_*`, `ANTHROPIC_API_KEY`, `BACKEND_CORS_ORIGINS`, ...) are set in the Render dashboard, never in the repo. Full setup and the production plan: [crumbcompass-docs `DEPLOY.md`](https://github.com/CrumbCompass/crumbcompass-docs/blob/master/DEPLOY.md) and [`CI.md`](https://github.com/CrumbCompass/crumbcompass-docs/blob/master/CI.md).
+Staging runs on Render from the Blueprint in [`render.yaml`](render.yaml): a free Frankfurt Docker service, `crumbcompass-api-staging`, that deploys itself after the GitHub checks pass on `main`, runs migrations on start and is health-checked on `/health`. Secrets (`DATABASE_URL`, `SUPABASE_*`, `ANTHROPIC_API_KEY`, `BACKEND_CORS_ORIGINS`, ...) are set in the Render dashboard, never in the repo. Full setup and the production plan: [crumbcompass-docs `DEPLOY.md`](https://github.com/CrumbCompass/crumbcompass-docs/blob/main/DEPLOY.md) and [`CI.md`](https://github.com/CrumbCompass/crumbcompass-docs/blob/main/CI.md).
 
 ---
 
@@ -404,7 +404,7 @@ Staging runs on Render from the Blueprint in [`render.yaml`](render.yaml): a fre
 DTU student project. Team: MortenBeck + 3 collaborators
 
 ### Workflow
-The shared workflow (branches, checks, who merges) is in [crumbcompass-docs `claude/WORKFLOW.md`](https://github.com/CrumbCompass/crumbcompass-docs/blob/master/claude/WORKFLOW.md). In short: branch, add a test for every new or changed route, run `ruff check . && pytest`, open a PR, and Morten or Vincent merges once CI is green. Code or infra changes update the docs in the same piece of work.
+The shared workflow (branches, checks, who merges) is in [crumbcompass-docs `claude/WORKFLOW.md`](https://github.com/CrumbCompass/crumbcompass-docs/blob/main/claude/WORKFLOW.md). In short: branch, add a test for every new or changed route, run `ruff check . && pytest`, open a PR, and Morten or Vincent merges once CI is green. Code or infra changes update the docs in the same piece of work.
 
 ---
 
