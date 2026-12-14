@@ -167,14 +167,11 @@ def _source_hash(reviews) -> str:
 
 def _call_summary_model(target_name: str, kind: str, reviews_text: str) -> Optional[str]:
     """One request to the summary model. Returns None when it declines. Faked in tests."""
-    response = _get_sync_client().beta.messages.create(
+    response = _get_sync_client().messages.create(
         model=settings.AI_SUMMARY_MODEL,
         max_tokens=4000,
         system=SUMMARY_SYSTEM,
         output_config={"effort": "low"},
-        # If a safety classifier declines, retry on Anthropic's recommended fallback model.
-        betas=["server-side-fallback-2026-07-01"],
-        fallbacks="default",
         messages=[{
             "role": "user",
             "content": f"Reviews of the {kind} {target_name}, newest first:\n<reviews>\n{reviews_text}\n</reviews>",
