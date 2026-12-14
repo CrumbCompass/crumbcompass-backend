@@ -1,7 +1,8 @@
-# Render Blueprint: the staging backend (STATUS I-4).
-# Create it once in the Render dashboard: New > Blueprint > this repo.
-# Secrets (sync: false) are asked for during that first setup only; change them
-# later under the service's Environment tab. Never commit their values.
+# Render Blueprint: the staging backend (STATUS I-4) and the production backend (I-2).
+# Created once in the Render dashboard: New > Blueprint > this repo. Render syncs
+# this file on every merge to main, so a new service here is created on merge.
+# Secrets (sync: false) are asked for during the first setup only; for a service
+# added later, paste them under the service's Environment tab. Never commit values.
 services:
   - type: web
     name: crumbcompass-api-staging
@@ -43,5 +44,48 @@ services:
       - key: SECRET_KEY
         generateValue: true
       # Optional: AI review moderation and summaries (empty = off). Paste it in the dashboard.
+      - key: ANTHROPIC_API_KEY
+        sync: false
+
+  # PRODUCTION (crumbcompass.dk, reached through the Vercel /api rewrite).
+  # Paid instance: never sleeps, and has a pre-deploy step for migrations.
+  # Not deployed on merge: the "Deploy production" workflow in this repo
+  # deploys a commit whose checks all passed, after a human approves it.
+  - type: web
+    name: crumbcompass-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    region: frankfurt
+    plan: starter # 0.5 CPU, 512 MB, $7/month
+    branch: main
+    autoDeployTrigger: off
+    # Runs in the new image before it takes traffic; if it fails, the old
+    # version keeps serving. RUN_MIGRATIONS_ON_START stays unset here.
+    preDeployCommand: alembic upgrade head
+    healthCheckPath: /health
+    envVars:
+      # Production refuses to start unless DATABASE_URL (postgresql) and all
+      # SUPABASE_* values are set (app/core/config.py).
+      - key: ENVIRONMENT
+        value: production
+      - key: WEB_CONCURRENCY
+        value: "1" # 512 MB instance
+      # The PRODUCTION Supabase project (CRUMB.COMPASS), Session pooler URI.
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_KEY # sb_publishable_...
+        sync: false
+      - key: SUPABASE_SECRET_KEY # sb_secret_...
+        sync: false
+      - key: PASSWORD_RESET_REDIRECT_URL
+        sync: false
+      # The browser calls the API through Vercel on the same origin, so CORS
+      # only matters for direct calls. JSON list.
+      - key: BACKEND_CORS_ORIGINS
+        value: '["https://crumbcompass.dk","https://www.crumbcompass.dk"]'
+      - key: SECRET_KEY
+        generateValue: true
       - key: ANTHROPIC_API_KEY
         sync: false

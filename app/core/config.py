@@ -3,7 +3,7 @@ FastAPI Configuration using Pydantic Settings
 """
 from typing import List
 from functools import lru_cache
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -77,6 +77,25 @@ class Settings(BaseSettings):
     # Example: redis://localhost:6379/0 or redis://user:password@host:port/db
     REDIS_URL: str = ""
     CACHE_DEFAULT_TTL: int = 300  # Default cache TTL in seconds (5 minutes)
+
+    @model_validator(mode="after")
+    def _production_needs_real_services(self):
+        """Refuse to start production half-configured (e.g. a Render secret not pasted yet).
+
+        Without this, a missing DATABASE_URL silently falls back to a local SQLite file.
+        """
+        if self.ENVIRONMENT != "production":
+            return self
+        missing = [
+            name
+            for name in ("DATABASE_URL", "SUPABASE_URL", "SUPABASE_KEY", "SUPABASE_SECRET_KEY")
+            if not getattr(self, name)
+        ]
+        if missing:
+            raise ValueError(f"ENVIRONMENT=production but these are not set: {', '.join(missing)}")
+        if not self.DATABASE_URL.startswith("postgresql"):
+            raise ValueError("ENVIRONMENT=production needs a postgresql:// DATABASE_URL")
+        return self
 
     model_config = SettingsConfigDict(
         env_file=".env",
