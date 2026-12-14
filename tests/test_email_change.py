@@ -74,28 +74,28 @@ def _profile(db, email):
 
 def _link(db, email, uuid):
     user = _profile(db, email)
-    user.supabase_user_id = uuid
+    user.auth_user_id = uuid
     db.commit()
     return user
 
 
 @pytest.fixture
 def as_maja():
-    _Auth.email, _Auth.supabase_id = MAJA, MAJA_UUID
+    _Auth.email, _Auth.auth_id = MAJA, MAJA_UUID
 
 
 # ---------------------------------------------------------------- linking profiles
 
 def test_first_request_links_an_older_profile_by_email(client, as_maja, db):
-    assert _profile(db, MAJA).supabase_user_id is None
+    assert _profile(db, MAJA).auth_user_id is None
     assert client.get(f"{API}/auth/profile").status_code == 200
-    assert _profile(db, MAJA).supabase_user_id == MAJA_UUID
+    assert _profile(db, MAJA).auth_user_id == MAJA_UUID
 
 
 def test_confirmed_email_change_keeps_the_same_profile(client, db):
     """The C-8 bug: Supabase has the new email, our row the old one."""
     maja_id = _link(db, MAJA, MAJA_UUID).id
-    _Auth.email, _Auth.supabase_id = NEW, MAJA_UUID
+    _Auth.email, _Auth.auth_id = NEW, MAJA_UUID
 
     r = client.get(f"{API}/auth/profile")
     assert r.status_code == 200, r.text
@@ -106,13 +106,13 @@ def test_confirmed_email_change_keeps_the_same_profile(client, db):
 
 def test_linked_profile_is_not_taken_over_by_another_login_with_its_email(client, db):
     _link(db, MAJA, MAJA_UUID)
-    _Auth.email, _Auth.supabase_id = MAJA, "22222222-2222-2222-2222-222222222222"
+    _Auth.email, _Auth.auth_id = MAJA, "22222222-2222-2222-2222-222222222222"
     assert client.get(f"{API}/auth/profile").status_code == 404
 
 
 def test_email_sync_skips_an_address_another_profile_has(client, db):
     _link(db, MAJA, MAJA_UUID)
-    _Auth.email, _Auth.supabase_id = "thomas.r@example.dk", MAJA_UUID
+    _Auth.email, _Auth.auth_id = "thomas.r@example.dk", MAJA_UUID
     r = client.get(f"{API}/auth/profile")
     assert r.status_code == 200
     assert r.json()["email"] == MAJA
@@ -133,26 +133,26 @@ def test_login_after_email_change_finds_the_profile_without_a_duplicate(client, 
 
 def test_login_links_an_older_profile(client, gotrue, db):
     assert client.post(f"{API}/auth/login", json={"email": MAJA, "password": "pw"}).status_code == 200
-    assert _profile(db, MAJA).supabase_user_id == MAJA_UUID
+    assert _profile(db, MAJA).auth_user_id == MAJA_UUID
 
 
 def test_login_auto_created_profile_is_linked(client, gotrue, db):
     gotrue.sign_in_user = {"id": "uuid-new", "email": "only.in.supabase@example.dk", "user_metadata": {}}
     r = client.post(f"{API}/auth/login", json={"email": "only.in.supabase@example.dk", "password": "pw"})
     assert r.status_code == 200, r.text
-    assert _profile(db, "only.in.supabase@example.dk").supabase_user_id == "uuid-new"
+    assert _profile(db, "only.in.supabase@example.dk").auth_user_id == "uuid-new"
 
 
 def test_register_and_admin_create_store_the_supabase_id(client, gotrue, db):
     r = client.post(f"{API}/auth/register",
                     json={"username": "newbie", "email": "newbie@example.dk", "password": "a-good-password"})
     assert r.status_code == 201, r.text
-    assert _profile(db, "newbie@example.dk").supabase_user_id == "uuid-signup"
+    assert _profile(db, "newbie@example.dk").auth_user_id == "uuid-signup"
 
     _Auth.email = "admin@example.dk"
     r = client.post(f"{API}/users", json={"username": "made", "email": "made@example.dk", "password": "a-good-password"})
     assert r.status_code == 201, r.text
-    assert _profile(db, "made@example.dk").supabase_user_id == "uuid-admin-created"
+    assert _profile(db, "made@example.dk").auth_user_id == "uuid-admin-created"
 
 
 # ---------------------------------------------------------------- changing your own email
@@ -244,7 +244,7 @@ def test_admin_changes_a_linked_users_email_at_once(client, as_admin, gotrue, db
     }]
 
     # Maja's next request (Supabase now says NEW) still finds her
-    _Auth.email, _Auth.supabase_id = NEW, MAJA_UUID
+    _Auth.email, _Auth.auth_id = NEW, MAJA_UUID
     assert client.get(f"{API}/auth/profile").json()["id"] == maja.id
 
 

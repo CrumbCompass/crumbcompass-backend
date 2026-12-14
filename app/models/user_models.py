@@ -14,10 +14,11 @@ class User(Base):
     password_hash = Column(String(128), nullable=False)
     profile_picture = Column(Integer, default=1, nullable=True)
     is_admin = Column(Boolean, default=False)
-    # Supabase Auth user id (auth.users.id, a UUID). The profile is found by this,
-    # not by email, so an email change in Supabase can't orphan it (C-8). Filled
+    # The login provider's user id (today Supabase Auth: auth.users.id, a UUID).
+    # Neutral name so a provider move needs no rename. The profile is found by
+    # this, not by email, so an email change at the provider can't orphan it (C-8). Filled
     # at sign-up/admin create, and on first sign-in for older profiles.
-    supabase_user_id = Column(String(36), unique=True, nullable=True)
+    auth_user_id = Column(String(36), unique=True, nullable=True)
     created_at = Column(DateTime, default=lambda: (datetime.utcnow() + timedelta(hours=2)))
     updated_at = Column(DateTime, 
                     default=lambda: (datetime.utcnow() + timedelta(hours=2)),

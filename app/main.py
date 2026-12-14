@@ -111,10 +111,6 @@ async def startup_event():
     else:
         app_logger.warning("⚠️  Using in-memory cache (Redis not configured)")
 
-    # TODO: Initialize Supabase client when credentials are provided
-    # from app.core.security import auth_client
-    # auth_client.initialize_client()
-
 
 @app.on_event("shutdown")
 async def shutdown_event():
