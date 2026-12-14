@@ -27,7 +27,7 @@ CI also runs `.github/workflows/security.yml` on every PR: `pip-audit` (vulnerab
 | `app/core/` | `config.py` (settings from env), `database.py`, `security.py` (Supabase Auth) |
 | `app/utils/` | Caching, logging, validators |
 | `alembic/` | Migrations (`versions/`) and how to write them (`README.md`) |
-| `render.yaml`, `scripts/start.sh` | Staging deploy on Render (Blueprint) and the container start command (`PORT`, `WEB_CONCURRENCY`, `RUN_MIGRATIONS_ON_START`) |
+| `render.yaml`, `scripts/start.sh` | Render Blueprint: staging (deploys itself after checks pass) and production (`crumbcompass-api`, deployed only by `.github/workflows/deploy-production.yml` after approval; free plan, so migrations run on start like staging). Container start command (`PORT`, `WEB_CONCURRENCY`, `RUN_MIGRATIONS_ON_START`) |
 | `scripts/seed_local.py` | Seeds a local DB. **Drops every table first.** |
 | `tests/` | Pytest + FastAPI `TestClient` |
 
