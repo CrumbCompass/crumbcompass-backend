@@ -340,7 +340,7 @@ Uses **Supabase Auth** for:
 | `ENVIRONMENT` | No | Environment name | `development` or `production` |
 | `ANTHROPIC_API_KEY` | No (AI off when empty) | Anthropic API key for AI review moderation and summaries, server only. Empty: reviews publish unmoderated, no summaries | `sk-ant-...` |
 | `AI_MODERATION_MODEL` | No | Model that screens new and edited reviews | `claude-haiku-5-5` (default) |
-| `AI_SUMMARY_MODEL` | No | Model that writes the per-bakery/product summary | `claude-opus-5-5` (default) |
+| `AI_SUMMARY_MODEL` | No | Model that writes the per-bakery/product summary | `claude-haiku-5-5` (default) |
 | `AI_SUMMARY_MIN_REVIEWS` | No | Approved reviews needed before a summary is made | `3` (default) |
 
 ### AI review moderation and summaries (A-2, A-3)
