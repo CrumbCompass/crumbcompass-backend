@@ -50,6 +50,12 @@ services:
       # same value as the GitHub secret AI_JOBS_TOKEN_STAGING. Empty = admins only.
       - key: AI_JOBS_TOKEN
         sync: false
+      # Shared secret the Vercel /api rewrite sends (X-Origin-Secret), so the API
+      # can trust the visitor IP Vercel passes on (rate limits, app/core/rate_limit.py).
+      # Same value as the Vercel env var ORIGIN_SECRET on project crumbcompass-web.
+      # Empty = visitors through Vercel share Vercel's address for rate limits.
+      - key: ORIGIN_SECRET
+        sync: false
 
   # PRODUCTION (crumbcompass.dk, reached through the Vercel /api rewrite).
   # Free plan for now (Morten, 2026-12-14): it sleeps after 15 minutes without
@@ -101,4 +107,8 @@ services:
         sync: false
       # Same value as the GitHub secret AI_JOBS_TOKEN_PRODUCTION.
       - key: AI_JOBS_TOKEN
+        sync: false
+      # Same value as the Vercel env var ORIGIN_SECRET on project
+      # crumbcompass-web-production (see the staging service above).
+      - key: ORIGIN_SECRET
         sync: false
