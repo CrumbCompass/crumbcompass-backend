@@ -55,7 +55,7 @@ async def register(
 
     # Register with Supabase Auth
     # This creates the auth user and handles password hashing
-    supabase_response = await auth_client.sign_up(
+    auth_response = await auth_client.sign_up(
         email=user_data.email,
         password=user_data.password,
         user_metadata={"username": user_data.username}
@@ -70,7 +70,7 @@ async def register(
         profile_picture=user_data.profilePicture or 1,
         is_admin=False,  # never taken from the request
     )
-    new_user.supabase_user_id = supabase_response["user"]["id"]
+    new_user.auth_user_id = auth_response["user"]["id"]
 
     db.add(new_user)
     db.commit()
@@ -85,8 +85,8 @@ async def register(
             "profilePicture": new_user.profile_picture,
             "isAdmin": new_user.is_admin,
         },
-        "access_token": supabase_response["session"]["access_token"],
-        "refresh_token": supabase_response["session"]["refresh_token"],
+        "access_token": auth_response["session"]["access_token"],
+        "refresh_token": auth_response["session"]["refresh_token"],
     }
 
 
@@ -109,20 +109,20 @@ async def login(
     email = credentials.email
 
     # Authenticate with Supabase
-    supabase_response = await auth_client.sign_in(
+    auth_response = await auth_client.sign_in(
         email=email,
         password=credentials.password
     )
 
     # Get user profile from our database (by Supabase user id; links older profiles)
-    supabase_user = supabase_response.get("user") or {}
-    email = supabase_user.get("email") or email
-    user = find_profile(db, {**supabase_user, "email": email})
+    auth_user = auth_response.get("user") or {}
+    email = auth_user.get("email") or email
+    user = find_profile(db, {**auth_user, "email": email})
 
     if not user:
         # User exists in Supabase but not in our DB — auto-create profile
-        supabase_meta = supabase_user.get("user_metadata", {})
-        username = supabase_meta.get("username") or email.split("@")[0]
+        auth_meta = auth_user.get("user_metadata", {})
+        username = auth_meta.get("username") or email.split("@")[0]
         # Ensure username is unique
         base_username = username[:24]
         suffix = 0
@@ -134,7 +134,7 @@ async def login(
             email=email,
             password="",
         )
-        user.supabase_user_id = supabase_user.get("id")
+        user.auth_user_id = auth_user.get("id")
         db.add(user)
         db.commit()
         db.refresh(user)
@@ -148,8 +148,8 @@ async def login(
             "profilePicture": user.profile_picture,
             "isAdmin": user.is_admin,
         },
-        "access_token": supabase_response["session"]["access_token"],
-        "refresh_token": supabase_response["session"]["refresh_token"],
+        "access_token": auth_response["session"]["access_token"],
+        "refresh_token": auth_response["session"]["refresh_token"],
     }
 
 
