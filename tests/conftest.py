@@ -28,6 +28,7 @@ from app.core.database import SessionLocal  # noqa: E402
 from app.core.security import find_profile, get_current_auth_user, get_current_user_optional  # noqa: E402
 from app.models import User  # noqa: E402
 from app.utils.caching import cache  # noqa: E402
+from app.core.rate_limit import limiter  # noqa: E402
 from scripts.seed_local import seed  # noqa: E402
 import app.models.user_models as _user_models  # noqa: E402
 
@@ -72,6 +73,7 @@ def fresh_db():
     db.commit()
     db.close()
     cache.clear_all()
+    limiter.reset()
     _Auth.email = None
     _Auth.auth_id = None
     yield

@@ -5,7 +5,7 @@ Handles both bakery reviews and product reviews.
 """
 from typing import List, Optional
 from datetime import datetime
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session, joinedload
 
 from app.api.deps import get_db
@@ -31,9 +31,24 @@ from app.models.bakery_models import Bakery
 from app.models.product_models import Product
 from app.models.user_models import User
 from app.core.security import get_current_user, get_current_user_optional, get_current_admin_user
+from app.core.rate_limit import client_ip, enforce
 from app.services.ai_reviews import apply_local_filter, run_daily_job_in_background
 
 router = APIRouter()
+
+
+async def limit_review_create(
+    request: Request,
+    current_user: Optional[User] = Depends(get_current_user_optional),
+) -> None:
+    """New reviews per user, or per client IP for anonymous reviews."""
+    subject = f"user:{current_user.id}" if current_user else f"ip:{client_ip(request)}"
+    enforce("review-create", subject, "RATE_LIMIT_REVIEW_CREATE")
+
+
+async def limit_review_edit(current_user: User = Depends(get_current_user)) -> None:
+    """Review edits and deletes per user."""
+    enforce("review-edit", f"user:{current_user.id}", "RATE_LIMIT_REVIEW_EDIT")
 
 
 def _visible_to(query, model, current_user: Optional[User], owner_id: Optional[int] = None):
@@ -208,7 +223,12 @@ def get_bakery_reviews_by_user(
     return reviews
 
 
-@router.post("/bakery", response_model=BakeryReviewResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/bakery",
+    response_model=BakeryReviewResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(limit_review_create)],
+)
 async def create_bakery_review(
     review_data: BakeryReviewCreate,
     db: Session = Depends(get_db),
@@ -271,7 +291,9 @@ async def create_bakery_review(
     return review
 
 
-@router.patch("/bakery/{review_id}", response_model=BakeryReviewResponse)
+@router.patch(
+    "/bakery/{review_id}", response_model=BakeryReviewResponse, dependencies=[Depends(limit_review_edit)]
+)
 async def update_bakery_review(
     review_id: int,
     review_data: BakeryReviewUpdate,
@@ -346,7 +368,9 @@ async def update_bakery_review(
     return review
 
 
-@router.delete("/bakery/{review_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/bakery/{review_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(limit_review_edit)]
+)
 async def delete_bakery_review(
     review_id: int,
     db: Session = Depends(get_db),
@@ -470,7 +494,12 @@ def get_product_reviews_by_user(
     return reviews
 
 
-@router.post("/product", response_model=ProductReviewResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/product",
+    response_model=ProductReviewResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(limit_review_create)],
+)
 async def create_product_review(
     review_data: ProductReviewCreate,
     db: Session = Depends(get_db),
@@ -531,7 +560,9 @@ async def create_product_review(
     return review
 
 
-@router.patch("/product/{review_id}", response_model=ProductReviewResponse)
+@router.patch(
+    "/product/{review_id}", response_model=ProductReviewResponse, dependencies=[Depends(limit_review_edit)]
+)
 async def update_product_review(
     review_id: int,
     review_data: ProductReviewUpdate,
@@ -605,7 +636,9 @@ async def update_product_review(
     return review
 
 
-@router.delete("/product/{review_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/product/{review_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(limit_review_edit)]
+)
 async def delete_product_review(
     review_id: int,
     db: Session = Depends(get_db),

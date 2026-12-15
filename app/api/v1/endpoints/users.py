@@ -13,8 +13,14 @@ from app.api.deps import get_db
 from app.schemas.user import AdminUserCreate, UserUpdate, UserResponse, PasswordChange
 from app.models.user_models import User
 from app.core.security import auth_client, get_current_user, get_current_admin_user
+from app.core.rate_limit import enforce
 
 router = APIRouter()
+
+
+async def limit_password_change(current_user: User = Depends(get_current_user)) -> None:
+    """Password changes per user: each one checks the current password with Supabase."""
+    enforce("change-password", f"user:{current_user.id}", "RATE_LIMIT_LOGIN_CHANGE_USER")
 
 
 @router.get("", response_model=List[UserResponse], include_in_schema=False)
@@ -272,7 +278,11 @@ async def delete_user(
     return None
 
 
-@router.post("/{user_id}/change-password", status_code=status.HTTP_200_OK)
+@router.post(
+    "/{user_id}/change-password",
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(limit_password_change)],
+)
 async def change_password(
     user_id: int,
     password_data: PasswordChange,
