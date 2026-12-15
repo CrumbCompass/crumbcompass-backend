@@ -13,6 +13,7 @@ from fastapi import HTTPException, status
 from app.core.auth_provider import AuthProvider
 from app.core.config import settings
 from app.core.rate_limit import current_client_ip
+from app.utils.logging import app_logger
 
 # Supabase signs access tokens with ES256 (or RS256) keys published at
 # <SUPABASE_URL>/auth/v1/.well-known/jwks.json. HS256 (the legacy shared
@@ -56,6 +57,8 @@ class SupabaseAuth(AuthProvider):
         self.supabase_key = settings.SUPABASE_KEY
         self._jwks: dict = {}  # kid -> jwt.PyJWK
         self._jwks_fetched_at = float("-inf")
+        # Set when Supabase refuses SUPABASE_SECRET_KEY on a forwarded call.
+        self._secret_key_refused = False
         if self.configured:
             print("✅ Supabase Auth configured (publishable key)")
 
@@ -94,14 +97,38 @@ class SupabaseAuth(AuthProvider):
         must have "Enable IP address forwarding" on (Authentication > Rate Limits).
         """
         headers = {"apikey": api_key or self.supabase_key}
-        visitor_ip = current_client_ip.get()
-        if visitor_ip and settings.SUPABASE_FORWARD_CLIENT_IP and settings.SUPABASE_SECRET_KEY:
-            headers["apikey"] = api_key or settings.SUPABASE_SECRET_KEY
-            headers["Sb-Forwarded-For"] = visitor_ip
         if token:
             headers["Authorization"] = f"Bearer {token}"
+        visitor_ip = current_client_ip.get()
+        forward = bool(
+            visitor_ip
+            and settings.SUPABASE_FORWARD_CLIENT_IP
+            and settings.SUPABASE_SECRET_KEY
+            and not self._secret_key_refused
+        )
         async with httpx.AsyncClient(base_url=f"{self.supabase_url}/auth/v1", timeout=10) as client:
+            if forward:
+                forwarded = {**headers, "apikey": api_key or settings.SUPABASE_SECRET_KEY,
+                             "Sb-Forwarded-For": visitor_ip}
+                response = await client.request(method, path, headers=forwarded, json=json, params=params)
+                if not (api_key is None and self._is_api_key_refusal(response)):
+                    return response
+                # The gateway refused SUPABASE_SECRET_KEY (wrong, revoked, or from
+                # another project). Logins must keep working: stop forwarding in
+                # this process and repeat the call with the publishable key.
+                self._secret_key_refused = True
+                app_logger.error(
+                    "Supabase refused SUPABASE_SECRET_KEY (HTTP 401); visitor IP forwarding is off "
+                    "until restart. Check the key on this service."
+                )
             return await client.request(method, path, headers=headers, json=json, params=params)
+
+    @staticmethod
+    def _is_api_key_refusal(response: httpx.Response) -> bool:
+        """A 401 from Supabase's API gateway about the apikey, not a user's credentials."""
+        if response.status_code != status.HTTP_401_UNAUTHORIZED:
+            return False
+        return "api key" in response.text.lower() or "apikey" in response.text.lower()
 
     async def _call(self, method: str, path: str, **kwargs) -> httpx.Response:
         try:

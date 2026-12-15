@@ -310,3 +310,68 @@ def test_login_request_forwards_the_callers_ip(client, monkeypatch):
         headers={"CF-Connecting-IP": "198.51.100.77"},
     )
     assert seen == ["198.51.100.77"]
+
+
+@pytest.fixture
+def refusing_wire(monkeypatch):
+    """Supabase gateway that refuses the secret key (401 Invalid API key)."""
+    import app.core.supabase_auth as sec
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        if request.headers["apikey"] == "sb_secret_bad":
+            return httpx.Response(401, json={"message": "Invalid API key", "hint": "Double check your apikey"})
+        return httpx.Response(400, json={"error_description": "Invalid login credentials"})
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(sec.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    monkeypatch.setattr(auth_client, "supabase_url", "https://example.supabase.co")
+    monkeypatch.setattr(auth_client, "supabase_key", "sb_publishable_abc")
+    monkeypatch.setattr(auth_client, "_secret_key_refused", False)
+    monkeypatch.setattr(settings, "SUPABASE_SECRET_KEY", "sb_secret_bad")
+    return seen
+
+
+@pytest.mark.anyio
+async def test_refused_secret_key_falls_back_to_publishable_key(refusing_wire):
+    token = current_client_ip.set("203.0.113.9")
+    try:
+        r = await auth_client._auth_request("POST", "/token", params={"grant_type": "password"},
+                                            json={"email": "a@b.dk", "password": "x"})
+        # The user's own answer comes back, not the gateway's 401.
+        assert r.status_code == 400
+        assert [q.headers["apikey"] for q in refusing_wire] == ["sb_secret_bad", "sb_publishable_abc"]
+        assert "sb-forwarded-for" not in refusing_wire[-1].headers
+
+        # Later calls skip forwarding straight away.
+        await auth_client._auth_request("POST", "/recover", json={"email": "a@b.dk"})
+        assert refusing_wire[-1].headers["apikey"] == "sb_publishable_abc"
+        assert len(refusing_wire) == 3
+    finally:
+        current_client_ip.reset(token)
+
+
+@pytest.mark.anyio
+async def test_user_401_is_not_mistaken_for_a_refused_key(monkeypatch):
+    import app.core.supabase_auth as sec
+    wire = []
+
+    def handler(request):
+        wire.append(request)
+        return httpx.Response(401, json={"msg": "invalid JWT: token is expired"})
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(sec.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    monkeypatch.setattr(auth_client, "supabase_url", "https://example.supabase.co")
+    monkeypatch.setattr(auth_client, "supabase_key", "sb_publishable_abc")
+    monkeypatch.setattr(settings, "SUPABASE_SECRET_KEY", "sb_secret_xyz")
+    monkeypatch.setattr(auth_client, "_secret_key_refused", False)
+    token = current_client_ip.set("203.0.113.9")
+    try:
+        r = await auth_client._auth_request("GET", "/user", token="expired-jwt")
+    finally:
+        current_client_ip.reset(token)
+    assert r.status_code == 401
+    assert len(wire) == 1
+    assert auth_client._secret_key_refused is False
