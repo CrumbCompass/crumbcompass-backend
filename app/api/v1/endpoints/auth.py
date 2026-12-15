@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
 from app.core.config import settings
+from app.core.rate_limit import enforce, limit_by_ip
 from app.core.security import auth_client, find_profile, get_current_user
 from app.schemas.user import (
     UserCreate,
@@ -22,7 +23,11 @@ from app.models.user_models import User
 router = APIRouter()
 
 
-@router.post("/register", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/register",
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(limit_by_ip("register", "RATE_LIMIT_REGISTER_IP"))],
+)
 async def register(
     user_data: UserCreate,
     db: Session = Depends(get_db),
@@ -90,7 +95,7 @@ async def register(
     }
 
 
-@router.post("/login")
+@router.post("/login", dependencies=[Depends(limit_by_ip("login", "RATE_LIMIT_LOGIN_IP"))])
 async def login(
     credentials: UserLogin,
     db: Session = Depends(get_db),
@@ -107,6 +112,8 @@ async def login(
     If a username is provided, we'll look up the email first.
     """
     email = credentials.email
+    # Per account too, so guessing one account's password from many IPs is slow.
+    enforce("login", f"email:{email.strip().lower()}", "RATE_LIMIT_LOGIN_EMAIL")
 
     # Authenticate with Supabase
     auth_response = await auth_client.sign_in(
@@ -193,7 +200,7 @@ async def logout(
 # Additional Auth Endpoints
 # ============================================================
 
-@router.post("/refresh")
+@router.post("/refresh", dependencies=[Depends(limit_by_ip("refresh", "RATE_LIMIT_REFRESH_IP"))])
 async def refresh_token(body: RefreshRequest):
     """
     Refresh access token using refresh token
@@ -206,7 +213,10 @@ async def refresh_token(body: RefreshRequest):
     return await auth_client.refresh_session(body.refresh_token)
 
 
-@router.post("/forgot-password")
+@router.post(
+    "/forgot-password",
+    dependencies=[Depends(limit_by_ip("forgot-password", "RATE_LIMIT_RESET_IP"))],
+)
 async def forgot_password(body: ForgotPasswordRequest):
     """
     Request password reset email
@@ -214,7 +224,10 @@ async def forgot_password(body: ForgotPasswordRequest):
     Body: `{"email": "..."}`. Always answers 200 with the same message, so the
     endpoint cannot be used to find out which emails are registered.
     The email links to PASSWORD_RESET_REDIRECT_URL when it is set.
+    Rate limited per IP and per email: Supabase sends at most 30 auth emails
+    an hour for the whole project, so a script must not be able to use them up.
     """
+    enforce("forgot-password", f"email:{body.email.strip().lower()}", "RATE_LIMIT_RESET_EMAIL")
     await auth_client.send_password_reset(
         body.email, redirect_to=settings.PASSWORD_RESET_REDIRECT_URL or None
     )
