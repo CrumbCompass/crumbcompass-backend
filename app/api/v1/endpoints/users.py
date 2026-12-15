@@ -62,7 +62,7 @@ async def create_user(
     if db.query(User).filter(User.email == user_data.email).first():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already registered")
 
-    supabase_user = await auth_client.admin_create_user(
+    auth_user = await auth_client.admin_create_user(
         email=user_data.email,
         password=user_data.password,
         user_metadata={"username": user_data.username},
@@ -75,14 +75,14 @@ async def create_user(
         profile_picture=user_data.profilePicture or 1,
         is_admin=user_data.isAdmin,
     )
-    new_user.supabase_user_id = supabase_user["id"]
+    new_user.auth_user_id = auth_user["id"]
     try:
         db.add(new_user)
         db.commit()
     except Exception:
         db.rollback()
         # Don't leave a login without a profile behind
-        await auth_client.admin_delete_user(supabase_user["id"])
+        await auth_client.admin_delete_user(auth_user["id"])
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Could not save the user profile; the user was not created"
@@ -212,13 +212,13 @@ async def update_user(
             else:
                 pending_email = result["new_email"] or new_email
         else:
-            if not user.supabase_user_id:
+            if not user.auth_user_id:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
                     detail="This user's profile isn't linked to their login yet. "
                            "It links the next time they sign in; change the email after that.",
                 )
-            await auth_client.admin_update_email(user.supabase_user_id, new_email)
+            await auth_client.admin_update_email(user.auth_user_id, new_email)
             user.email = new_email
 
     # Map camelCase to snake_case and update the remaining fields

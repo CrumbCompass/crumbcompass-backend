@@ -183,7 +183,7 @@ def test_wrong_password_login_is_401(client, gotrue):
 @pytest.fixture
 def wire(monkeypatch):
     """Capture the real HTTP requests _auth_request sends."""
-    import app.core.security as sec
+    import app.core.supabase_auth as sec
     seen = []
 
     def handler(request):
@@ -208,8 +208,8 @@ async def test_project_key_goes_only_in_apikey_header(wire):
 
 @pytest.mark.anyio
 async def test_user_token_goes_in_authorization(wire):
-    user = await auth_client.verify_token("user-jwt")
+    result = await auth_client.update_password("user-jwt", "new-password-123")
     req = wire[-1]
     assert req.headers["authorization"] == "Bearer user-jwt"
     assert req.headers["apikey"] == "sb_publishable_abc"
-    assert user["id"] == "uuid"
+    assert result["user"]["id"] == "uuid"

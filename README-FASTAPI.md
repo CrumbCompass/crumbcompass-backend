@@ -48,7 +48,9 @@ crumbcompass-backend-new/
 │   ├── core/                       # Core configuration
 │   │   ├── config.py               # Pydantic Settings
 │   │   ├── database.py             # SQLAlchemy 2.0 setup
-│   │   └── security.py             # Supabase Auth
+│   │   ├── security.py             # Auth dependencies (auth_client)
+│   │   ├── auth_provider.py        # Login provider interface
+│   │   └── supabase_auth.py        # Supabase Auth implementation
 │   │
 │   ├── models/                     # SQLAlchemy models (5 files)
 │   │   ├── bakery_models.py

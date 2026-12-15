@@ -14,7 +14,8 @@ alembic==1.20.1
 psycopg[binary]==3.3.10  # PostgreSQL driver (psycopg 3, SQLAlchemy 2.1's default for postgresql://)
 greenlet==3.5.6
 
-# Authentication (Supabase)
+# Authentication: login tokens are checked locally against the provider's public keys (JWKS)
+PyJWT[crypto]==2.15.1
 
 # AI review moderation and summaries (A-2, A-3)
 anthropic==2.20.0

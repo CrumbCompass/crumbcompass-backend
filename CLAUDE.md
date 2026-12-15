@@ -24,7 +24,7 @@ CI also runs `.github/workflows/security.yml` on every PR: `pip-audit` (vulnerab
 | `app/api/v1/endpoints/` | Routes per resource: `auth`, `bakeries`, `categories`, `products`, `reviews`, `users` |
 | `app/schemas/` | Pydantic request/response models: the API contract the web relies on |
 | `app/models/` | SQLAlchemy tables |
-| `app/core/` | `config.py` (settings from env), `database.py`, `security.py` (Supabase Auth) |
+| `app/core/` | `config.py` (settings from env), `database.py`, `security.py` (auth dependencies), `auth_provider.py` (login provider interface), `supabase_auth.py` (Supabase Auth, the only file that knows Supabase's auth API) |
 | `app/utils/` | Caching, logging, validators |
 | `alembic/` | Migrations (`versions/`) and how to write them (`README.md`) |
 | `render.yaml`, `scripts/start.sh` | Render Blueprint: staging (deploys itself after checks pass) and production (`crumbcompass-api`, deployed only by `.github/workflows/deploy-production.yml` after approval; free plan, so migrations run on start like staging). Container start command (`PORT`, `WEB_CONCURRENCY`, `RUN_MIGRATIONS_ON_START`) |
@@ -42,7 +42,9 @@ CI also runs `.github/workflows/security.yml` on every PR: `pip-audit` (vulnerab
 
 - **Route order:** declare fixed paths (`/top`, `/stats`, `/search`) **before** `/{id}`, or FastAPI matches the id route and returns 422.
 - **Trailing slashes:** collection routes are registered both with and without the slash (`""` and `"/"`). Keep that pattern for new collections.
-- **Supabase Auth** goes through stateless `httpx` calls in `app/core/security.py`, with one request per call. Don't introduce a shared, session-holding Supabase client; it leaks sessions between users under concurrency.
+- **Supabase Auth** goes through stateless `httpx` calls in `app/core/supabase_auth.py`, behind the `AuthProvider` interface (`app/core/auth_provider.py`); routes use `auth_client` from `security.py`, never Supabase directly, with one request per call. Don't introduce a shared, session-holding Supabase client; it leaks sessions between users under concurrency.
+- **Login tokens are checked locally** against the project's public keys (JWKS, ES256), not with a Supabase call per request. Legacy HS256 tokens and an unreachable key set fall back to `GET /auth/v1/user`. A token stays valid until it expires (1 hour) even after logout.
+- **Avoid vendor lock-in** (crumbcompass-docs `LOCK-IN.md`): keep provider-specific code in one module behind a neutral interface, and neutral names in the schema (`user.auth_user_id`, not `supabase_user_id`).
 - **The web depends on response shapes.** If you change a schema in `app/schemas/`, update `crumbcompass-web` (services/models) in a linked PR.
 
 ## Skills
