@@ -12,6 +12,7 @@ from fastapi import HTTPException, status
 
 from app.core.auth_provider import AuthProvider
 from app.core.config import settings
+from app.core.rate_limit import current_client_ip
 
 # Supabase signs access tokens with ES256 (or RS256) keys published at
 # <SUPABASE_URL>/auth/v1/.well-known/jwks.json. HS256 (the legacy shared
@@ -84,8 +85,19 @@ class SupabaseAuth(AuthProvider):
 
         api_key replaces the publishable key in the `apikey` header; the admin
         calls pass the secret key there (never in `Authorization`).
+
+        Supabase Auth rate limits sign-ups, sign-ins and resets per IP. Every
+        call comes from this server, so without help all visitors would share
+        one limit. When SUPABASE_FORWARD_CLIENT_IP is on and the secret key is
+        set, the visitor's IP goes in `Sb-Forwarded-For`; Supabase only honours
+        that header with a secret key, so the call uses it. The Supabase project
+        must have "Enable IP address forwarding" on (Authentication > Rate Limits).
         """
         headers = {"apikey": api_key or self.supabase_key}
+        visitor_ip = current_client_ip.get()
+        if visitor_ip and settings.SUPABASE_FORWARD_CLIENT_IP and settings.SUPABASE_SECRET_KEY:
+            headers["apikey"] = api_key or settings.SUPABASE_SECRET_KEY
+            headers["Sb-Forwarded-For"] = visitor_ip
         if token:
             headers["Authorization"] = f"Bearer {token}"
         async with httpx.AsyncClient(base_url=f"{self.supabase_url}/auth/v1", timeout=10) as client:

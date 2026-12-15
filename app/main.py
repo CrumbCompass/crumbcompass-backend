@@ -3,11 +3,13 @@ CrumbCompass FastAPI Application
 
 Main application entry point for the CrumbCompass bakery review system.
 """
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 import time
 
 from app.core.config import settings
+from app.core.rate_limit import client_ip, current_client_ip, enforce
 from app.api.v1.router import api_router
 from app.utils.logging import app_logger, log_request
 
@@ -26,6 +28,21 @@ app = FastAPI(
 # ============================================================
 # Middleware Configuration
 # ============================================================
+
+# Rate limiting (app/core/rate_limit.py): every /api request counts against
+# RATE_LIMIT_DEFAULT per client IP. Added before the logging middleware, so it
+# runs inside it (429s are logged) and inside CORS (browsers can read the 429).
+@app.middleware("http")
+async def rate_limit_requests(request: Request, call_next):
+    ip = client_ip(request)
+    current_client_ip.set(ip)  # Supabase Auth calls forward it (Sb-Forwarded-For)
+    if request.url.path.startswith("/api/") and request.method != "OPTIONS":
+        try:
+            enforce("default", f"ip:{ip}", "RATE_LIMIT_DEFAULT")
+        except HTTPException as exc:
+            return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)
+    return await call_next(request)
+
 
 # Request logging middleware
 @app.middleware("http")
