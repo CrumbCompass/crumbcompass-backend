@@ -20,6 +20,7 @@ class FakeGoTrue:
         self.responses = {}  # (method, path) -> (status, json)
         self.valid_passwords = {"maja.l@example.dk": "old-password"}
         self.sign_ins = 0
+        self.unconfirmed = set()
 
     async def request(self, method, path, *, token=None, json=None, params=None):
         self.calls.append({"method": method, "path": path, "token": token, "json": json, "params": params})
@@ -27,6 +28,8 @@ class FakeGoTrue:
             self.sign_ins += 1
             if self.valid_passwords.get(json["email"]) != json["password"]:
                 return httpx.Response(400, json={"error_description": "Invalid login credentials"})
+            if json["email"] in self.unconfirmed:
+                return httpx.Response(400, json={"code": 400, "error_code": "email_not_confirmed", "msg": "Email not confirmed"})
             return httpx.Response(200, json={
                 "access_token": "new-access", "refresh_token": "new-refresh",
                 "user": {"id": "uuid", "email": json["email"], "user_metadata": {}},
@@ -213,3 +216,19 @@ async def test_user_token_goes_in_authorization(wire):
     assert req.headers["authorization"] == "Bearer user-jwt"
     assert req.headers["apikey"] == "sb_publishable_abc"
     assert result["user"]["id"] == "uuid"
+
+
+# ---------------------------------------------------------------- login before confirming the email
+
+def test_login_before_email_confirmation_says_so(client, gotrue):
+    gotrue.unconfirmed.add("maja.l@example.dk")
+    r = client.post(f"{API}/auth/login", json={"email": "maja.l@example.dk", "password": "old-password"})
+    assert r.status_code == 403
+    assert "Email not confirmed" in r.json()["detail"]
+
+
+def test_login_wrong_password_stays_generic_for_unconfirmed(client, gotrue):
+    gotrue.unconfirmed.add("maja.l@example.dk")
+    r = client.post(f"{API}/auth/login", json={"email": "maja.l@example.dk", "password": "guess"})
+    assert r.status_code == 401
+    assert r.json()["detail"] == "Invalid credentials"
