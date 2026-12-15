@@ -340,15 +340,23 @@ Uses **Supabase Auth** for:
 | `BACKEND_CORS_ORIGINS` | Yes | Allowed origins | `["http://localhost:5173"]` |
 | `REDIS_URL` | No | Redis cache URL | `redis://localhost:6379/0` |
 | `ENVIRONMENT` | No | Environment name | `development` or `production` |
-| `ANTHROPIC_API_KEY` | No (AI off when empty) | Anthropic API key for AI review moderation and summaries, server only. Empty: reviews publish unmoderated, no summaries | `sk-ant-...` |
-| `AI_MODERATION_MODEL` | No | Model that screens new and edited reviews | `claude-haiku-5-5` (default) |
+| `ANTHROPIC_API_KEY` | No (AI off when empty) | Anthropic API key for AI review moderation and summaries, server only. Empty: reviews only get the local filter, no summaries | `sk-ant-...` |
+| `AI_JOBS_TOKEN` | No | Shared secret the scheduler sends as `X-Job-Token` to `POST /ai/jobs/{hourly,daily}`. Empty: only admins can run the jobs | `openssl rand -hex 32` |
+| `AI_MODERATION_MODEL` | No | Model that checks published reviews every hour | `claude-haiku-5-5` (default) |
+| `AI_MODERATION_CHUNK_SIZE` / `AI_MODERATION_MAX_PER_RUN` | No | Reviews per moderation request / per hourly run | `25` / `500` (defaults) |
+| `MODERATION_BLOCKLIST` | No | Extra words the local filter holds a review for, comma-separated | `word1,word2` |
 | `AI_SUMMARY_MODEL` | No | Model that writes the per-bakery/product summary | `claude-haiku-5-5` (default) |
 | `AI_SUMMARY_MIN_REVIEWS` | No | Approved reviews needed before a summary is made | `3` (default) |
 
-### AI review moderation and summaries (A-2, A-3)
+### AI review moderation and summaries (A-2, A-3, A-5)
 
-- **Moderation:** every new review, and every edit of a review's text by its author, is checked by `AI_MODERATION_MODEL` before it is saved. Abuse, personal data, spam and off-topic text are saved with `status: "pending"` and stay hidden (lists, ratings, top lists) until an admin calls `POST /reviews/{bakery|product}/{id}/approve` (or `/reject`). The queue is `GET /reviews/moderation`. If the API is down, the review is published and a warning is logged.
-- **Summaries:** stored in `review_summary` and read by `GET /reviews/summary/{bakery|product}/{id}`. They are rebuilt in the background after an approved review is added, edited, deleted, approved or rejected, and only when the approved reviews actually changed. After first setting the key, an admin runs `POST /reviews/summaries/refresh` once to build summaries for existing reviews.
+No AI runs while a user waits. Everything is in `app/services/ai_reviews.py`.
+
+- **On write:** a new review, or an author's edit of its text, goes through a local filter (`app/services/local_moderation.py`: links, email addresses, phone numbers, promo codes, blocked words, gibberish). A match is saved with `status: "pending"` and a `filter: ...` reason; everything else is published at once.
+- **Hourly AI check:** `POST /ai/jobs/hourly` sends every published review the AI has not seen (`ai_checked_at` is NULL) to `AI_MODERATION_MODEL`, up to 25 per request. Abuse, personal data, spam and off-topic text are moved to `pending` with an `AI: ...` reason. Pending reviews stay hidden (lists, ratings, top lists) until an admin calls `POST /reviews/{bakery|product}/{id}/approve` (or `/reject`); the queue is `GET /reviews/moderation`. A failed request leaves the reviews unchecked for the next run.
+- **Daily summaries:** `POST /ai/jobs/daily` submits one Message Batches API batch (half price) for every bakery and product whose approved reviews changed. The next hourly run that finds the batch finished stores the results in `review_summary`, read by `GET /reviews/summary/{bakery|product}/{id}`. So a summary can be up to about a day old. An admin can start the same job with `POST /reviews/summaries/refresh`.
+- **Triggering:** `.github/workflows/ai-jobs.yml` calls both endpoints on a schedule with `X-Job-Token: $AI_JOBS_TOKEN` (Render's free plan has no cron, and a sleeping free instance can't run an in-process timer). A logged-in admin can call them too.
+- **Usage:** every run stores its tokens and an estimated cost in `ai_usage`. `GET /ai/usage?days=30` (admin) totals them per job and per day; the same numbers are in the job's response and the logs.
 
 ---
 

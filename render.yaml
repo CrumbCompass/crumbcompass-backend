@@ -46,6 +46,10 @@ services:
       # Optional: AI review moderation and summaries (empty = off). Paste it in the dashboard.
       - key: ANTHROPIC_API_KEY
         sync: false
+      # Shared secret for the scheduled AI jobs (.github/workflows/ai-jobs.yml);
+      # same value as the GitHub secret AI_JOBS_TOKEN_STAGING. Empty = admins only.
+      - key: AI_JOBS_TOKEN
+        sync: false
 
   # PRODUCTION (crumbcompass.dk, reached through the Vercel /api rewrite).
   # Free plan for now (Morten, 2026-12-14): it sleeps after 15 minutes without
@@ -94,4 +98,7 @@ services:
       - key: SECRET_KEY
         generateValue: true
       - key: ANTHROPIC_API_KEY
+        sync: false
+      # Same value as the GitHub secret AI_JOBS_TOKEN_PRODUCTION.
+      - key: AI_JOBS_TOKEN
         sync: false

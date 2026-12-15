@@ -21,7 +21,7 @@ CI also runs `.github/workflows/security.yml` on every PR: `pip-audit` (vulnerab
 | Path | Holds |
 |---|---|
 | `app/main.py` | App setup, router mounted at `/api/v1`, `/health` |
-| `app/api/v1/endpoints/` | Routes per resource: `auth`, `bakeries`, `categories`, `products`, `reviews`, `users` |
+| `app/api/v1/endpoints/` | Routes per resource: `ai` (scheduled AI jobs, usage), `auth`, `bakeries`, `categories`, `products`, `reviews`, `users` |
 | `app/schemas/` | Pydantic request/response models: the API contract the web relies on |
 | `app/models/` | SQLAlchemy tables |
 | `app/core/` | `config.py` (settings from env), `database.py`, `security.py` (auth dependencies), `auth_provider.py` (login provider interface), `supabase_auth.py` (Supabase Auth, the only file that knows Supabase's auth API) |
