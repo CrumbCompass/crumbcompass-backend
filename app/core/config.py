@@ -52,9 +52,21 @@ class Settings(BaseSettings):
     # AI features (STATUS A-2 moderation, A-3 summaries), via the Anthropic API.
     # Both default to Claude Haiku 5.5: the work is simple and it is the cheapest
     # model (decided by Morten, 2026-12-14).
-    # Server-side only. Empty = AI off: new reviews are published unmoderated
-    # and no summaries are generated.
+    # Neither runs on a user's request (A-5, Morten 2026-12-15): reviews publish
+    # after the local filter, an hourly job has AI check the new ones, and a daily
+    # job rebuilds summaries through the Message Batches API. The jobs are
+    # triggered by .github/workflows/ai-jobs.yml calling /api/v1/ai/jobs/*.
+    # Server-side only. Empty = AI off: reviews only get the local filter and no
+    # summaries are generated.
     ANTHROPIC_API_KEY: str = ""
+    # Shared secret the scheduler sends in the X-Job-Token header to run the AI
+    # jobs. Empty = only a logged-in admin can run them.
+    AI_JOBS_TOKEN: str = ""
+    # Reviews judged per moderation request, and at most this many per hourly run.
+    AI_MODERATION_CHUNK_SIZE: int = 25
+    AI_MODERATION_MAX_PER_RUN: int = 500
+    # Extra words the local filter holds a review for (comma-separated, any case).
+    MODERATION_BLOCKLIST: str = ""
     AI_MODERATION_MODEL: str = "claude-haiku-5-5"
     AI_SUMMARY_MODEL: str = "claude-haiku-5-5"
     # A bakery or product needs this many approved reviews before it gets a summary.

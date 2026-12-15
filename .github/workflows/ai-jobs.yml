@@ -1,0 +1,92 @@
+name: AI jobs
+
+# Triggers the backend's scheduled AI work (STATUS A-5). Render's free plan has
+# no cron jobs, and an in-process scheduler never fires while the free
+# instance sleeps, so GitHub Actions calls the backend instead (the call also
+# wakes it up; a cold start takes about a minute).
+#
+#   hourly  POST /api/v1/ai/jobs/hourly  AI-checks the reviews published since
+#                                        the last run, hides flagged ones, and
+#                                        stores finished summary batches.
+#   daily   POST /api/v1/ai/jobs/daily   submits one Message Batches API batch
+#                                        with the summaries that need rebuilding.
+#
+# Production runs the hourly job every hour and the daily job at 02:47 UTC.
+# Staging runs both once a day only: every wake-up keeps a free instance up
+# for 15 minutes, and staging and production share 750 free hours a month.
+#
+# Needs repository secrets (Settings > Secrets and variables > Actions):
+#   AI_JOBS_TOKEN_PRODUCTION  same value as AI_JOBS_TOKEN on Render crumbcompass-api
+#   AI_JOBS_TOKEN_STAGING     same value as AI_JOBS_TOKEN on Render crumbcompass-api-staging
+# An environment whose secret is empty is skipped.
+#
+# GitHub may start a scheduled run late or, under heavy load, skip one; the
+# next run picks up whatever was missed. Run by hand: Actions > AI jobs > Run workflow.
+
+on:
+  schedule:
+    - cron: "23 * * * *" # hourly
+    - cron: "47 2 * * *" # daily
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Which backend
+        type: choice
+        options: [production, staging]
+        default: production
+      job:
+        description: Which job
+        type: choice
+        options: [hourly, daily]
+        default: hourly
+
+permissions: {}
+
+concurrency:
+  group: ai-jobs
+  cancel-in-progress: false
+
+jobs:
+  run:
+    name: run AI jobs
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PRODUCTION_URL: https://crumbcompass-api.onrender.com
+      STAGING_URL: https://crumbcompass-api-staging.onrender.com
+      TOKEN_PRODUCTION: ${{ secrets.AI_JOBS_TOKEN_PRODUCTION }}
+      TOKEN_STAGING: ${{ secrets.AI_JOBS_TOKEN_STAGING }}
+      EVENT: ${{ github.event_name }}
+      SCHEDULE: ${{ github.event.schedule }}
+      INPUT_ENVIRONMENT: ${{ inputs.environment }}
+      INPUT_JOB: ${{ inputs.job }}
+    steps:
+      - name: Call the backend
+        run: |
+          set -euo pipefail
+
+          call() { # environment job
+            local url token
+            if [ "$1" = production ]; then url=$PRODUCTION_URL; token=$TOKEN_PRODUCTION; else url=$STAGING_URL; token=$TOKEN_STAGING; fi
+            if [ -z "$token" ]; then
+              echo "::notice::Skipping $1 $2: secret AI_JOBS_TOKEN_${1^^} is not set"
+              return 0
+            fi
+            echo "::group::$1 $2"
+            # Wake a sleeping free instance first (up to ~2 minutes).
+            curl -sS -o /dev/null --retry 8 --retry-delay 15 --retry-all-errors --max-time 60 "$url/health" || true
+            curl -sS --fail-with-body --retry 3 --retry-delay 20 --retry-all-errors --max-time 600 \
+              -X POST -H "X-Job-Token: $token" "$url/api/v1/ai/jobs/$2"
+            echo
+            echo "::endgroup::"
+          }
+
+          if [ "$EVENT" = workflow_dispatch ]; then
+            call "$INPUT_ENVIRONMENT" "$INPUT_JOB"
+          elif [ "$SCHEDULE" = "47 2 * * *" ]; then
+            call production daily
+            call staging hourly
+            call staging daily
+          else
+            call production hourly
+          fi

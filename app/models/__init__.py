@@ -13,6 +13,7 @@ from .product_models import Product  # noqa: F401
 
 # Finally import models with relationships to multiple models
 from .review_models import BakeryReview, ProductReview, ReviewSummary  # noqa: F401
+from .ai_models import AiUsage, AiBatch  # noqa: F401
 
 # Define __all_models__ for Flask-Migrate
 __all_models__ = [
@@ -24,4 +25,6 @@ __all_models__ = [
     'BakeryReview',
     'ProductReview',
     'ReviewSummary',
+    'AiUsage',
+    'AiBatch',
 ]
