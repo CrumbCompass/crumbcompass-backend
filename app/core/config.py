@@ -1,10 +1,27 @@
 """
 FastAPI Configuration using Pydantic Settings
 """
-from typing import List
+from typing import List, Tuple
 from functools import lru_cache
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_PERIOD_SECONDS = {"second": 1, "minute": 60, "hour": 3600, "day": 86400}
+
+
+def parse_rate_limit(value: str) -> Tuple[Tuple[int, int], ...]:
+    """Parse "5/minute;20/hour" into ((5, 60), (20, 3600)). Empty = no limit."""
+    rules = []
+    for part in value.split(";"):
+        part = part.strip()
+        if not part:
+            continue
+        count, _, period = part.partition("/")
+        period = period.strip().lower().rstrip("s")
+        if not count.strip().isdigit() or int(count) < 1 or period not in _PERIOD_SECONDS:
+            raise ValueError(f"Bad rate limit {part!r}: use N/second, N/minute, N/hour or N/day")
+        rules.append((int(count), _PERIOD_SECONDS[period]))
+    return tuple(rules)
 
 
 class Settings(BaseSettings):
@@ -84,11 +101,60 @@ class Settings(BaseSettings):
     # Security
     SECRET_KEY: str = "change-this-in-production-use-secrets-manager"  # noqa: S105 - placeholder, unused
 
+    # Rate limiting (app/core/rate_limit.py). Rules are "N/period" with period
+    # second, minute, hour or day; several rules are joined with ";", e.g.
+    # "5/minute;20/hour". Counters live in this process's memory, which is right
+    # for one worker on one instance (WEB_CONCURRENCY=1 on Render).
+    RATE_LIMIT_ENABLED: bool = True
+    RATE_LIMIT_DEFAULT: str = "300/minute"  # every /api request, per client IP
+    RATE_LIMIT_LOGIN_IP: str = "5/minute;30/hour"
+    RATE_LIMIT_LOGIN_EMAIL: str = "5/minute;20/hour"
+    RATE_LIMIT_REGISTER_IP: str = "3/hour"
+    # Password-reset emails (forgot-password).
+    RATE_LIMIT_RESET_IP: str = "3/hour"
+    RATE_LIMIT_RESET_EMAIL: str = "3/hour"
+    RATE_LIMIT_REFRESH_IP: str = "30/minute"
+    # Password changes per user.
+    RATE_LIMIT_LOGIN_CHANGE_USER: str = "5/hour"
+    # New reviews per user (per client IP for anonymous reviews).
+    RATE_LIMIT_REVIEW_CREATE: str = "10/hour;30/day"
+    # Review edits and deletes per user.
+    RATE_LIMIT_REVIEW_EDIT: str = "30/hour"
+
+    # Client IP for rate limits and for Supabase Auth's own per-IP limits.
+    # CLIENT_IP_HEADER: header the host's edge sets to the connecting address and
+    # that a visitor can't forge. Render is behind Cloudflare, which sets
+    # CF-Connecting-IP. Empty = use the TCP peer address.
+    CLIENT_IP_HEADER: str = "CF-Connecting-IP"
+    # Shared secret the web host's /api rewrite sends in X-Origin-Secret (Vercel
+    # transform, crumbcompass-web vercel.json). When it matches, the visitor's
+    # address is taken from X-Real-IP, which Vercel sets. Empty = off: requests
+    # through Vercel then count against Vercel's own address.
+    ORIGIN_SECRET: str = ""
+    # Send the visitor's IP to Supabase Auth (Sb-Forwarded-For header, with the
+    # secret key), so its per-IP limits count each visitor, not this server.
+    # Needs SUPABASE_SECRET_KEY and "Enable IP address forwarding" switched on
+    # in the Supabase project (Authentication > Rate Limits); without that
+    # switch Supabase ignores the header.
+    SUPABASE_FORWARD_CLIENT_IP: bool = True
+
     # Caching Configuration
     # Redis URL for caching (optional - falls back to in-memory if not provided)
     # Example: redis://localhost:6379/0 or redis://user:password@host:port/db
     REDIS_URL: str = ""
     CACHE_DEFAULT_TTL: int = 300  # Default cache TTL in seconds (5 minutes)
+
+    @field_validator(
+        "RATE_LIMIT_DEFAULT", "RATE_LIMIT_LOGIN_IP", "RATE_LIMIT_LOGIN_EMAIL",
+        "RATE_LIMIT_REGISTER_IP", "RATE_LIMIT_RESET_IP",
+        "RATE_LIMIT_RESET_EMAIL", "RATE_LIMIT_REFRESH_IP",
+        "RATE_LIMIT_LOGIN_CHANGE_USER", "RATE_LIMIT_REVIEW_CREATE",
+        "RATE_LIMIT_REVIEW_EDIT",
+    )
+    @classmethod
+    def _valid_rate_limit(cls, value: str) -> str:
+        parse_rate_limit(value)  # fail at startup, not on the first request
+        return value
 
     @model_validator(mode="after")
     def _production_needs_real_services(self):
