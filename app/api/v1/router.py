@@ -6,7 +6,7 @@ Main router that includes all endpoint routers for API version 1.
 from fastapi import APIRouter
 
 # Import endpoint routers as they are created
-from app.api.v1.endpoints import bakeries, products, reviews, categories, users, auth
+from app.api.v1.endpoints import ai, bakeries, products, reviews, categories, users, auth
 
 
 # Create main API router
@@ -20,6 +20,7 @@ api_router.include_router(reviews.router, prefix="/reviews", tags=["reviews"])
 api_router.include_router(categories.router, prefix="/categories", tags=["categories"])
 api_router.include_router(users.router, prefix="/users", tags=["users"])
 api_router.include_router(auth.router, prefix="/auth", tags=["authentication"])
+api_router.include_router(ai.router, prefix="/ai", tags=["ai"])
 
 # All routers migrated! ✅
 
