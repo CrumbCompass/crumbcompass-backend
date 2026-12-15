@@ -1,0 +1,122 @@
+name: Deploy production
+
+# Deploys one commit of main to the production Render service (STATUS I-2).
+# Manual only: Actions > Deploy production > Run workflow.
+#
+#   1. verify:  the commit is on main and every check on it passed.
+#   2. deploy:  waits for approval (GitHub Environment "production", required
+#               reviewers Morten or Vincent), then asks Render to deploy that
+#               commit. The container runs `alembic upgrade head` before the app
+#               starts (RUN_MIGRATIONS_ON_START in render.yaml); Render keeps the
+#               old version serving if the migration or /health fails.
+#
+# Needs, on the "production" Environment (repo Settings > Environments):
+#   secret   RENDER_API_KEY     a deploy-only key: Render > Account Settings > API Keys >
+#                               Create API key > Deploys: Run (nothing else)
+#   variable RENDER_SERVICE_ID  srv-... of the crumbcompass-api service
+#   variable PRODUCTION_API_URL https://api.crumbcompass.dk (no trailing slash; Render custom domain)
+# Rollback: Render dashboard > crumbcompass-api > Events > an earlier deploy > Rollback.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit SHA (or branch) to deploy. Must be on main.
+        required: true
+        default: main
+
+permissions:
+  contents: read
+  checks: read
+  statuses: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: verify commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.sha.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: sha
+        name: resolve and check it is on main
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          sha=$(git rev-parse --verify "origin/$REF^{commit}" 2>/dev/null || git rev-parse --verify "$REF^{commit}")
+          git merge-base --is-ancestor "$sha" origin/main || { echo "::error::$sha is not on main"; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Deploying $sha"
+      - name: every check on the commit passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.sha.outputs.sha }}
+        run: |
+          # This workflow's own jobs are check runs on the same commit: skip them.
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?per_page=100" \
+            --jq '[.check_runs[] | select(.name != "verify commit" and .name != "deploy to render")]')
+          echo "$runs" | jq -r '.[] | "\(.name): \(.status) \(.conclusion)"'
+          [ "$(echo "$runs" | jq length)" -gt 0 ] || { echo "::error::No checks found on $SHA"; exit 1; }
+          bad=$(echo "$runs" | jq -r '.[] | select(.status != "completed" or (.conclusion | IN("success","skipped","neutral") | not)) | .name')
+          if [ -n "$bad" ]; then
+            echo "::error::These checks have not passed on $SHA: $bad"
+            exit 1
+          fi
+
+  deploy:
+    name: deploy to render
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: production
+      url: ${{ vars.PRODUCTION_API_URL }}/health
+    steps:
+      - name: trigger the deploy
+        id: deploy
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          SERVICE: ${{ vars.RENDER_SERVICE_ID }}
+          SHA: ${{ needs.verify.outputs.sha }}
+        run: |
+          [ -n "$RENDER_API_KEY" ] && [ -n "$SERVICE" ] || { echo "::error::RENDER_API_KEY or RENDER_SERVICE_ID is not set on the production Environment"; exit 1; }
+          id=$(curl -fsS -X POST "https://api.render.com/v1/services/$SERVICE/deploys" \
+            -H "Authorization: Bearer $RENDER_API_KEY" -H "Content-Type: application/json" \
+            -d "{\"commitId\":\"$SHA\"}" | jq -r .id)
+          [ -n "$id" ] && [ "$id" != null ] || { echo "::error::Render did not start a deploy (another one may be running). Check the service's Events tab."; exit 1; }
+          echo "Render deploy $id"
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+      - name: wait until it is live
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          SERVICE: ${{ vars.RENDER_SERVICE_ID }}
+          DEPLOY: ${{ steps.deploy.outputs.id }}
+        run: |
+          for _ in $(seq 1 100); do
+            status=$(curl -fsS "https://api.render.com/v1/services/$SERVICE/deploys/$DEPLOY" \
+              -H "Authorization: Bearer $RENDER_API_KEY" | jq -r .status)
+            echo "$(date -u +%H:%M:%S) $status"
+            case "$status" in
+              live) exit 0 ;;
+              *failed|canceled|deactivated)
+                echo "::error::Render deploy $DEPLOY ended as $status. The previous version is still serving."
+                exit 1 ;;
+            esac
+            sleep 15
+          done
+          echo "::error::Render deploy $DEPLOY did not finish in 25 minutes"; exit 1
+      - name: health check
+        env:
+          API: ${{ vars.PRODUCTION_API_URL }}
+        run: |
+          # The free instance may be asleep: the first request can take a minute.
+          curl -fsS --max-time 120 --retry 5 --retry-delay 10 --retry-all-errors "$API/health" | tee health.json
+          jq -e '.environment == "production"' health.json
+          curl -fsS "$API/api/v1/bakeries" -o /dev/null
