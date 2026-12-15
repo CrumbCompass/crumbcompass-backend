@@ -27,6 +27,15 @@ def test_bakery_with_bad_zip_code_is_422(client, as_admin):
     assert client.post(f"{API}/bakeries", json={**BAKERY, "zipCode": "22"}).status_code == 422
 
 
+def test_bakery_website_must_be_http(client, as_admin):
+    for bad in ("javascript:alert(1)", "JavaScript:alert(1)", "data:text/html,x", "example.com"):
+        assert client.post(f"{API}/bakeries", json={**BAKERY, "websiteUrl": bad}).status_code == 422
+    bakery_id = client.get(f"{API}/bakeries").json()[0]["id"]
+    assert client.patch(f"{API}/bakeries/{bakery_id}", json={"websiteUrl": "javascript:alert(1)"}).status_code == 422
+    assert client.patch(f"{API}/bakeries/{bakery_id}", json={"websiteUrl": "https://juno.dk"}).status_code == 200
+    assert client.patch(f"{API}/bakeries/{bakery_id}", json={"websiteUrl": ""}).status_code == 200
+
+
 def test_admin_updates_bakery(client, as_admin):
     bakery_id = client.get(f"{API}/bakeries").json()[0]["id"]
     r = client.patch(f"{API}/bakeries/{bakery_id}", json={**BAKERY, "name": "Renamed"})

@@ -14,6 +14,16 @@ from pydantic import BaseModel, Field, field_validator, ConfigDict
 from pydantic.alias_generators import to_camel
 
 
+def _http_url_or_empty(v: Optional[str]) -> Optional[str]:
+    """Only http(s) website links, so a stored "javascript:" URL can't become a link on the site."""
+    if v is None or v.strip() == "":
+        return v
+    v = v.strip()
+    if not v.lower().startswith(("http://", "https://")) or len(v) <= len("https://"):
+        raise ValueError("Website URL must start with http:// or https://")
+    return v
+
+
 class BakeryBase(BaseModel):
     """Base schema with common Bakery fields"""
 
@@ -40,7 +50,11 @@ class BakeryBase(BaseModel):
 
 class BakeryCreate(BakeryBase):
     """Schema for creating a new Bakery (POST request)"""
-    pass
+
+    @field_validator('website_url')
+    @classmethod
+    def validate_website_url(cls, v: Optional[str]) -> Optional[str]:
+        return _http_url_or_empty(v)
 
 
 class BakeryUpdate(BaseModel):
@@ -68,6 +82,11 @@ class BakeryUpdate(BaseModel):
         if v is not None and (not v.isdigit() or len(v) != 4):
             raise ValueError('Zip code must be a 4-digit number')
         return v
+
+    @field_validator('website_url')
+    @classmethod
+    def validate_website_url(cls, v: Optional[str]) -> Optional[str]:
+        return _http_url_or_empty(v)
 
 
 class BakeryInDB(BakeryBase):
