@@ -28,7 +28,7 @@ class Settings(BaseSettings):
     """Application settings loaded from environment variables"""
 
     # Project Info
-    PROJECT_NAME: str = "CrumbCompass API"
+    PROJECT_NAME: str = "CRUMB. COMPASS API"
     VERSION: str = "2.0.0"
     API_V1_STR: str = "/api/v1"
     ENVIRONMENT: str = "development"
