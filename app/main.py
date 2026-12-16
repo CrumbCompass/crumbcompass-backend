@@ -18,7 +18,7 @@ from app.utils.logging import app_logger, log_request
 app = FastAPI(
     title=settings.PROJECT_NAME,
     version=settings.VERSION,
-    description="FastAPI backend for CrumbCompass bakery review system",
+    description="FastAPI backend for the CRUMB. COMPASS bakery review site",
     openapi_url=f"{settings.API_V1_STR}/openapi.json",
     docs_url=f"{settings.API_V1_STR}/docs",
     redoc_url=f"{settings.API_V1_STR}/redoc",
@@ -88,7 +88,7 @@ def root():
     Root endpoint - Basic API information
     """
     return {
-        "message": "CrumbCompass API",
+        "message": "CRUMB. COMPASS API",
         "version": settings.VERSION,
         "docs": f"{settings.API_V1_STR}/docs",
     }
