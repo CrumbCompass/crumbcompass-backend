@@ -1,0 +1,29 @@
+name: Release
+
+# A release is a PR from main into production (crumbcompass-docs DEPLOY.md).
+# This check fails a PR into production from any other branch, so only what
+# already ran on staging can reach production. Required by the ruleset
+# "protect production" (crumbcompass-docs rulesets/ruleset-production-*.json).
+
+on:
+  pull_request:
+    branches: [production]
+
+permissions: {}
+
+jobs:
+  source:
+    name: release from main
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: the PR comes from main of this repo
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [ "$HEAD_REF" != main ] || [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
+            echo "::error::A PR into production must come from main of $GITHUB_REPOSITORY (this one is $HEAD_REPO:$HEAD_REF). Merge your branch into main first."
+            exit 1
+          fi
+          echo "Release from main: OK"
