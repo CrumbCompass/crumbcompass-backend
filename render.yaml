@@ -64,15 +64,16 @@ services:
   # uses none); if they run out, both are suspended until the month ends.
   # Moving to a paid plan: plan: starter, and replace RUN_MIGRATIONS_ON_START
   # with preDeployCommand: alembic upgrade head.
-  # Not deployed on merge: the "Deploy production" workflow in this repo
-  # deploys a commit whose checks all passed, after a human approves it.
+  # Tracks the production branch. Render doesn't deploy it by itself: the
+  # "Deploy production" workflow in this repo deploys each push to production
+  # (a merged release PR main -> production) once all its checks passed.
   - type: web
     name: crumbcompass-api
     runtime: docker
     dockerfilePath: ./Dockerfile
     region: frankfurt
     plan: free
-    branch: main
+    branch: production # the release branch; Deploy production (GitHub Actions) deploys it
     autoDeployTrigger: off
     healthCheckPath: /health
     envVars:

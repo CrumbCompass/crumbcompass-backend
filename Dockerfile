@@ -33,7 +33,10 @@ WORKDIR /app
 
 # Install only runtime dependencies, plus Debian security updates the base image
 # doesn't have yet (the CI image scan fails on fixable high/critical CVEs).
-RUN apt-get update && apt-get upgrade -y && apt-get install -y \
+# CI passes today's date as SECURITY_REFRESH, so this layer is rebuilt at least
+# daily instead of coming from the build cache with yesterday's packages.
+ARG SECURITY_REFRESH=none
+RUN echo "security refresh: $SECURITY_REFRESH" && apt-get update && apt-get upgrade -y && apt-get install -y \
     libpq5 \
     curl \
     && rm -rf /var/lib/apt/lists/*

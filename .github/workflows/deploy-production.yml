@@ -1,29 +1,39 @@
 name: Deploy production
 
-# Deploys one commit of main to the production Render service (STATUS I-2).
-# Manual only: Actions > Deploy production > Run workflow.
+# Deploys the production branch to the production Render service crumbcompass-api
+# (STATUS I-2, I-11). Automatic: merging the release PR main -> production starts it.
 #
-#   1. verify:  the commit is on main and every check on it passed.
-#   2. deploy:  waits for approval (GitHub Environment "production", required
-#               reviewers Morten or Vincent), then asks Render to deploy that
-#               commit. The container runs `alembic upgrade head` before the app
-#               starts (RUN_MIGRATIONS_ON_START in render.yaml); Render keeps the
-#               old version serving if the migration or /health fails.
+#   1. verify:  waits until every check on the pushed commit has finished (CI and
+#               Security run again on production) and stops if any failed. So a
+#               commit that went red after it was merged never reaches production.
+#   2. deploy:  asks Render to deploy that commit. The container runs
+#               `alembic upgrade head` before the app starts (RUN_MIGRATIONS_ON_START
+#               in render.yaml); Render keeps the old version serving if the
+#               migration or /health fails. Then checks /health says "production".
+#
+# The human approval is merging the release PR (ruleset "protect production",
+# crumbcompass-docs rulesets/ruleset-production.json). The GitHub Environment
+# "production" only holds the secrets; it needs no required reviewers.
 #
 # Needs, on the "production" Environment (repo Settings > Environments):
 #   secret   RENDER_API_KEY     a deploy-only key: Render > Account Settings > API Keys >
 #                               Create API key > Deploys: Run (nothing else)
 #   variable RENDER_SERVICE_ID  srv-... of the crumbcompass-api service
 #   variable PRODUCTION_API_URL https://api.crumbcompass.dk (no trailing slash; Render custom domain)
-# Rollback: Render dashboard > crumbcompass-api > Events > an earlier deploy > Rollback.
+#
+# Run it by hand (Actions > Deploy production > Run workflow) to redeploy production
+# or an older commit of it. Rollback: Render dashboard > crumbcompass-api > Events >
+# an earlier deploy > Rollback.
 
 on:
+  push:
+    branches: [production]
   workflow_dispatch:
     inputs:
       ref:
-        description: Commit SHA (or branch) to deploy. Must be on main.
+        description: Commit SHA (or branch) to deploy. Must be on production.
         required: true
-        default: main
+        default: production
 
 permissions:
   contents: read
@@ -38,7 +48,7 @@ jobs:
   verify:
     name: verify commit
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 40
     outputs:
       sha: ${{ steps.sha.outputs.sha }}
     steps:
@@ -46,29 +56,41 @@ jobs:
         with:
           fetch-depth: 0
       - id: sha
-        name: resolve and check it is on main
+        name: resolve and check it is on production
         env:
-          REF: ${{ inputs.ref }}
+          REF: ${{ inputs.ref || github.sha }}
         run: |
           sha=$(git rev-parse --verify "origin/$REF^{commit}" 2>/dev/null || git rev-parse --verify "$REF^{commit}")
-          git merge-base --is-ancestor "$sha" origin/main || { echo "::error::$sha is not on main"; exit 1; }
+          git merge-base --is-ancestor "$sha" origin/production || { echo "::error::$sha is not on production"; exit 1; }
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "Deploying $sha"
-      - name: every check on the commit passed
+      - name: wait for every check on the commit to pass
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ steps.sha.outputs.sha }}
+          # The ruleset's required checks: they must all be there before we judge.
+          REQUIRED: ruff,pytest,alembic on postgres,pip-audit,bandit,semgrep,gitleaks,docker build and image scan
         run: |
-          # This workflow's own jobs are check runs on the same commit: skip them.
-          runs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?per_page=100" \
-            --jq '[.check_runs[] | select(.name != "verify commit" and .name != "deploy to render")]')
-          echo "$runs" | jq -r '.[] | "\(.name): \(.status) \(.conclusion)"'
-          [ "$(echo "$runs" | jq length)" -gt 0 ] || { echo "::error::No checks found on $SHA"; exit 1; }
-          bad=$(echo "$runs" | jq -r '.[] | select(.status != "completed" or (.conclusion | IN("success","skipped","neutral") | not)) | .name')
-          if [ -n "$bad" ]; then
-            echo "::error::These checks have not passed on $SHA: $bad"
-            exit 1
-          fi
+          for _ in $(seq 1 70); do
+            # This workflow's own jobs are check runs on the same commit: skip them.
+            runs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?per_page=100" \
+              --jq '[.check_runs[] | select(.name != "verify commit" and .name != "deploy to render")]')
+            failed=$(echo "$runs" | jq -r '.[] | select(.status == "completed" and (.conclusion | IN("success","skipped","neutral") | not)) | .name')
+            if [ -n "$failed" ]; then
+              echo "$runs" | jq -r '.[] | "\(.name): \(.status) \(.conclusion)"'
+              echo "::error::These checks failed on $SHA, so it is not deployed: $failed"
+              exit 1
+            fi
+            missing=$(echo "$runs" | jq -r --arg req "$REQUIRED" '($req | split(",")) - [.[].name] | .[]')
+            pending=$(echo "$runs" | jq -r '.[] | select(.status != "completed") | .name')
+            if [ -z "$missing" ] && [ -z "$pending" ]; then
+              echo "$runs" | jq -r '.[] | "\(.name): \(.conclusion)"'
+              exit 0
+            fi
+            echo "$(date -u +%H:%M:%S) waiting for: $(echo $missing $pending)"
+            sleep 30
+          done
+          echo "::error::Checks on $SHA did not finish in 35 minutes"; exit 1
 
   deploy:
     name: deploy to render
