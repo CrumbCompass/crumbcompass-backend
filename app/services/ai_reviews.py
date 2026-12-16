@@ -91,7 +91,7 @@ def apply_local_filter(review) -> None:
 # Hourly: AI moderation of new reviews (A-2)
 # ============================================================
 
-MODERATION_SYSTEM = """You moderate user reviews on CrumbCompass, a website where people rate bakeries in Copenhagen and the pastries and breads they sell. The reviews are already public. For each review, decide whether it can stay published or must be hidden until a human admin checks it.
+MODERATION_SYSTEM = """You moderate user reviews on CRUMB. COMPASS, a website where people rate bakeries in Copenhagen and the pastries and breads they sell. The reviews are already public. For each review, decide whether it can stay published or must be hidden until a human admin checks it.
 
 Hide the review if it contains any of:
 - harassment, insults aimed at a person, hate speech or threats
@@ -244,7 +244,7 @@ def run_moderation(db: Session) -> dict:
 # Daily: review summaries through the Message Batches API (A-3)
 # ============================================================
 
-SUMMARY_SYSTEM = """You write the short review summary shown at the top of a bakery or product page on CrumbCompass, a Copenhagen bakery review site where ratings go from 1 to 10.
+SUMMARY_SYSTEM = """You write the short review summary shown at the top of a bakery or product page on CRUMB. COMPASS, a Copenhagen bakery review site where ratings go from 1 to 10.
 
 Write 2 to 4 plain sentences, at most 80 words, in English, saying what reviewers agree on: what they praise, what they complain about, and items they mention often. Say when opinions are mixed. Stay neutral and specific; do not invent anything that is not in the reviews, do not quote or name reviewers, and do not give a numeric score. No heading, no bullet points, no Markdown.
 
