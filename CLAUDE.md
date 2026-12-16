@@ -14,6 +14,8 @@ The CrumbCompass REST API: FastAPI + SQLAlchemy on Supabase Postgres, Supabase A
 
 **Checks before a PR:** `ruff check . && pytest` (CI runs the same). New or changed routes need a test.
 
+**Branches:** `main` is staging (Render deploys it after checks pass). `production` is production: a release is a PR from `main` into `production` (the `Release` check refuses any other source), and merging it deploys. Never open a feature PR into `production`. A merge into `production` runs migrations against the real database, so only Morten or Vincent merge it.
+
 CI also runs `.github/workflows/security.yml` on every PR: `pip-audit` (vulnerable dependencies), `bandit` and `semgrep` (code), `gitleaks` (secrets in the whole history) and a Docker build with a `/health` smoke test and a Grype image scan. All of them must pass. A new advisory against an existing dependency turns them red too: upgrade the package in `requirements.txt` and run `pytest`.
 
 ## Layout
@@ -27,7 +29,7 @@ CI also runs `.github/workflows/security.yml` on every PR: `pip-audit` (vulnerab
 | `app/core/` | `config.py` (settings from env), `database.py`, `security.py` (auth dependencies), `auth_provider.py` (login provider interface), `supabase_auth.py` (Supabase Auth, the only file that knows Supabase's auth API) |
 | `app/utils/` | Caching, logging, validators |
 | `alembic/` | Migrations (`versions/`) and how to write them (`README.md`) |
-| `render.yaml`, `scripts/start.sh` | Render Blueprint: staging (deploys itself after checks pass) and production (`crumbcompass-api`, deployed only by `.github/workflows/deploy-production.yml` after approval; free plan, so migrations run on start like staging). Container start command (`PORT`, `WEB_CONCURRENCY`, `RUN_MIGRATIONS_ON_START`) |
+| `render.yaml`, `scripts/start.sh` | Render Blueprint: staging (deploys itself after checks pass) and production (`crumbcompass-api`, tracks the `production` branch: `.github/workflows/deploy-production.yml` deploys every push to it once its checks pass; free plan, so migrations run on start like staging). Container start command (`PORT`, `WEB_CONCURRENCY`, `RUN_MIGRATIONS_ON_START`) |
 | `scripts/seed_local.py` | Seeds a local DB. **Drops every table first.** |
 | `tests/` | Pytest + FastAPI `TestClient` |
 
