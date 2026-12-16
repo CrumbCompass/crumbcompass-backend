@@ -12,7 +12,7 @@ name: Deploy production
 #               migration or /health fails. Then checks /health says "production".
 #
 # The human approval is merging the release PR (ruleset "protect production",
-# crumbcompass-docs rulesets/ruleset-production.json). The GitHub Environment
+# crumbcompass-docs rulesets/ruleset-production-backend.json). The GitHub Environment
 # "production" only holds the secrets; it needs no required reviewers.
 #
 # Needs, on the "production" Environment (repo Settings > Environments):
