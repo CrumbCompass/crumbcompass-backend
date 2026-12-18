@@ -27,7 +27,7 @@ services:
 
       # Application Settings
       ENVIRONMENT: development
-      PROJECT_NAME: CrumbCompass API
+      PROJECT_NAME: "CRUMB. COMPASS API"
       VERSION: 2.0.0
 
       # Security

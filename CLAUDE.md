@@ -14,6 +14,8 @@ The CrumbCompass REST API: FastAPI + SQLAlchemy on Supabase Postgres, Supabase A
 
 **Checks before a PR:** `ruff check . && pytest` (CI runs the same). New or changed routes need a test.
 
+**Branches:** `main` is staging (Render deploys it after checks pass). `production` is production: a release is a PR from `main` into `production` (the `Release` check refuses any other source), and merging it deploys. Never open a feature PR into `production`. A merge into `production` runs migrations against the real database, so only Morten or Vincent merge it.
+
 CI also runs `.github/workflows/security.yml` on every PR: `pip-audit` (vulnerable dependencies), `bandit` and `semgrep` (code), `gitleaks` (secrets in the whole history) and a Docker build with a `/health` smoke test and a Grype image scan. All of them must pass. A new advisory against an existing dependency turns them red too: upgrade the package in `requirements.txt` and run `pytest`.
 
 ## Layout
@@ -24,10 +26,10 @@ CI also runs `.github/workflows/security.yml` on every PR: `pip-audit` (vulnerab
 | `app/api/v1/endpoints/` | Routes per resource: `ai` (scheduled AI jobs, usage), `auth`, `bakeries`, `categories`, `products`, `reviews`, `users` |
 | `app/schemas/` | Pydantic request/response models: the API contract the web relies on |
 | `app/models/` | SQLAlchemy tables |
-| `app/core/` | `config.py` (settings from env), `database.py`, `security.py` (auth dependencies), `auth_provider.py` (login provider interface), `supabase_auth.py` (Supabase Auth, the only file that knows Supabase's auth API) |
+| `app/core/` | `config.py` (settings from env), `database.py`, `security.py` (auth dependencies), `auth_provider.py` (login provider interface), `supabase_auth.py` (Supabase Auth, the only file that knows Supabase's auth API), `monitoring.py` (Sentry error reports, off without `SENTRY_DSN`; collects no personal data) |
 | `app/utils/` | Caching, logging, validators |
 | `alembic/` | Migrations (`versions/`) and how to write them (`README.md`) |
-| `render.yaml`, `scripts/start.sh` | Render Blueprint: staging (deploys itself after checks pass) and production (`crumbcompass-api`, deployed only by `.github/workflows/deploy-production.yml` after approval; free plan, so migrations run on start like staging). Container start command (`PORT`, `WEB_CONCURRENCY`, `RUN_MIGRATIONS_ON_START`) |
+| `render.yaml`, `scripts/start.sh` | Render Blueprint: staging (deploys itself after checks pass) and production (`crumbcompass-api`, tracks the `production` branch: `.github/workflows/deploy-production.yml` deploys every push to it once its checks pass; free plan, so migrations run on start like staging). Container start command (`PORT`, `WEB_CONCURRENCY`, `RUN_MIGRATIONS_ON_START`) |
 | `scripts/seed_local.py` | Seeds a local DB. **Drops every table first.** |
 | `tests/` | Pytest + FastAPI `TestClient` |
 
@@ -46,6 +48,7 @@ CI also runs `.github/workflows/security.yml` on every PR: `pip-audit` (vulnerab
 - **Login tokens are checked locally** against the project's public keys (JWKS, ES256), not with a Supabase call per request. Legacy HS256 tokens and an unreachable key set fall back to `GET /auth/v1/user`. A token stays valid until it expires (1 hour) even after logout.
 - **Rate limits** live in `app/core/rate_limit.py` (limits in `config.py`, `RATE_LIMIT_*`): a per-IP default on every `/api` request, plus `enforce(...)` / `limit_by_ip(...)` on login, signup, password reset, refresh, password change and review writes. Counters are in process memory, which only holds with one worker on one instance; move them to Redis before scaling out. Get the visitor's IP with `client_ip(request)`, never `X-Forwarded-For` or `request.client` (both can be forged). A new public write route needs its own limit.
 - **Avoid vendor lock-in** (crumbcompass-docs `LOCK-IN.md`): keep provider-specific code in one module behind a neutral interface, and neutral names in the schema (`user.auth_user_id`, not `supabase_user_id`).
+- **Monitoring:** `.github/workflows/uptime.yml` checks production (website every 5 minutes, API hourly right after `ai-jobs.yml` wakes Render, so it costs no extra free hours) and pushes a phone alert through ntfy on a change. Don't make the API check more frequent: it would keep the free instance awake all month. Keep `data_collection` in `app/core/monitoring.py` strict (no user info, headers, bodies, local variables or AI prompts).
 - **The web depends on response shapes.** If you change a schema in `app/schemas/`, update `crumbcompass-web` (services/models) in a linked PR.
 
 ## Skills

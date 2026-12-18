@@ -148,6 +148,14 @@ class SupabaseAuth(AuthProvider):
         return body.get("msg") or body.get("error_description") or body.get("message") or str(body)
 
     @staticmethod
+    def _error_code(response: httpx.Response) -> str:
+        try:
+            body = response.json()
+        except ValueError:
+            return ""
+        return (body.get("error_code") or body.get("code") or "") if isinstance(body, dict) else ""
+
+    @staticmethod
     def _user_dict(user: dict) -> dict:
         return {
             "id": user.get("id"),
@@ -308,6 +316,13 @@ class SupabaseAuth(AuthProvider):
             json={"email": email, "password": password},
         )
         if response.status_code >= 400:
+            # GoTrue checks the password before this, so it doesn't reveal
+            # whether an address has an account.
+            if self._error_code(response) == "email_not_confirmed":
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Email not confirmed. Open the link we emailed you, then log in."
+                )
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid credentials"

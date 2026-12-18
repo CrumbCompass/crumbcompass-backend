@@ -9,16 +9,20 @@ from fastapi.responses import JSONResponse
 import time
 
 from app.core.config import settings
+from app.core.monitoring import init_error_reporting
 from app.core.rate_limit import client_ip, current_client_ip, enforce
 from app.api.v1.router import api_router
 from app.utils.logging import app_logger, log_request
 
 
+# Before the app exists, so the SDK hooks into FastAPI and Starlette.
+init_error_reporting()
+
 # Create FastAPI application instance
 app = FastAPI(
     title=settings.PROJECT_NAME,
     version=settings.VERSION,
-    description="FastAPI backend for CrumbCompass bakery review system",
+    description="FastAPI backend for the CRUMB. COMPASS bakery review site",
     openapi_url=f"{settings.API_V1_STR}/openapi.json",
     docs_url=f"{settings.API_V1_STR}/docs",
     redoc_url=f"{settings.API_V1_STR}/redoc",
@@ -88,7 +92,7 @@ def root():
     Root endpoint - Basic API information
     """
     return {
-        "message": "CrumbCompass API",
+        "message": "CRUMB. COMPASS API",
         "version": settings.VERSION,
         "docs": f"{settings.API_V1_STR}/docs",
     }

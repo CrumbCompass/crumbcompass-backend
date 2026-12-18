@@ -30,7 +30,7 @@ api_router.include_router(ai.router, prefix="/ai", tags=["ai"])
 def api_root():
     """API v1 root endpoint"""
     return {
-        "message": "CrumbCompass API v1",
+        "message": "CRUMB. COMPASS API v1",
         "status": "active",
         "endpoints": {
             "docs": "/api/v1/docs",
