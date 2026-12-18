@@ -51,6 +51,22 @@ def test_bakery_detail_stats_and_products(client):
     assert isinstance(r.json()["products"], list)
 
 
+def test_bakery_products_carry_category_names(client):
+    """The Menu tab groups by category name (STATUS W-13)."""
+    for bakery in client.get(f"{API}/bakeries").json():
+        products = client.get(f"{API}/bakeries/{bakery['id']}/products").json()["products"]
+        if products:
+            break
+    assert products, "seed data has no bakery with products"
+    with_category = [p for p in products if p["category_id"] is not None]
+    assert with_category
+    for p in with_category:
+        assert p["category"]["id"] == p["category_id"]
+        assert p["category"]["name"]
+    # The fields the endpoint returned before stay as they were.
+    assert {"id", "name", "bakery_id", "category_id", "subcategory_id", "image_url"} <= set(products[0])
+
+
 def test_unknown_bakery_is_404(client):
     assert client.get(f"{API}/bakeries/99999").status_code == 404
 
