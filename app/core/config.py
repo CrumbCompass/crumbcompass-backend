@@ -50,6 +50,10 @@ class Settings(BaseSettings):
     # Must also be listed under Supabase Dashboard -> Auth -> URL Configuration -> Redirect URLs.
     PASSWORD_RESET_REDIRECT_URL: str = ""
 
+    # Error reports to Sentry (app/core/monitoring.py). Empty = off. Any
+    # Sentry-protocol server works (e.g. a self-hosted GlitchTip).
+    SENTRY_DSN: str = ""
+
     @field_validator("SUPABASE_KEY", "SUPABASE_SECRET_KEY")
     @classmethod
     def _no_legacy_supabase_keys(cls, value: str, info) -> str:
