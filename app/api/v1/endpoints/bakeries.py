@@ -185,6 +185,8 @@ def get_bakery_products(
     Returns a list of all products associated with the given bakery.
     Useful for displaying a bakery's product catalog.
     """
+    from sqlalchemy.orm import joinedload
+
     from app.models.product_models import Product
 
     # Check if bakery exists
@@ -192,15 +194,37 @@ def get_bakery_products(
     if not bakery:
         raise HTTPException(status_code=404, detail="Bakery not found")
 
-    # Fetch all products for this bakery
+    # Fetch all products for this bakery, with their category names: the web's
+    # Menu tab groups by category.name and put everything under "Other" while
+    # only category_id came back (STATUS W-13).
     products = (
         db.query(Product)
+        .options(joinedload(Product.category), joinedload(Product.subcategory))
         .filter(Product.bakery_id == bakery_id)
         .order_by(Product.name)
         .all()
     )
 
-    return {"products": products}
+    def named(item):
+        return {"id": item.id, "name": item.name} if item else None
+
+    return {
+        "products": [
+            {
+                "id": p.id,
+                "name": p.name,
+                "bakery_id": p.bakery_id,
+                "category_id": p.category_id,
+                "subcategory_id": p.subcategory_id,
+                "image_url": p.image_url,
+                "created_at": p.created_at,
+                "updated_at": p.updated_at,
+                "category": named(p.category),
+                "subcategory": named(p.subcategory),
+            }
+            for p in products
+        ]
+    }
 
 
 @router.get("/{bakery_id}", response_model=BakeryResponse)
