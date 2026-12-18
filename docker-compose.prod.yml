@@ -32,7 +32,7 @@ services:
 
       # Application Settings
       ENVIRONMENT: production
-      PROJECT_NAME: CrumbCompass API
+      PROJECT_NAME: "CRUMB. COMPASS API"
       VERSION: 2.0.0
 
       # Security

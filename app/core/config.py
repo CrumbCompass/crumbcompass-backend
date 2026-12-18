@@ -28,7 +28,7 @@ class Settings(BaseSettings):
     """Application settings loaded from environment variables"""
 
     # Project Info
-    PROJECT_NAME: str = "CrumbCompass API"
+    PROJECT_NAME: str = "CRUMB. COMPASS API"
     VERSION: str = "2.0.0"
     API_V1_STR: str = "/api/v1"
     ENVIRONMENT: str = "development"
@@ -49,6 +49,10 @@ class Settings(BaseSettings):
     # Where Supabase's password reset email sends the user (a page on the web client).
     # Must also be listed under Supabase Dashboard -> Auth -> URL Configuration -> Redirect URLs.
     PASSWORD_RESET_REDIRECT_URL: str = ""
+
+    # Error reports to Sentry (app/core/monitoring.py). Empty = off. Any
+    # Sentry-protocol server works (e.g. a self-hosted GlitchTip).
+    SENTRY_DSN: str = ""
 
     @field_validator("SUPABASE_KEY", "SUPABASE_SECRET_KEY")
     @classmethod

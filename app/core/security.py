@@ -10,7 +10,7 @@ from fastapi import HTTPException, status, Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db
+from app.core.database import get_db  # not app.api.deps: that module imports this one (B-4)
 from app.core.auth_provider import AuthProvider
 from app.core.supabase_auth import SupabaseAuth
 from app.models.user_models import User
