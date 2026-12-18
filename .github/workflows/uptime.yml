@@ -1,0 +1,106 @@
+name: Uptime
+
+# Uptime check for PRODUCTION with phone alerts (STATUS I-5, I-7).
+#
+#   website  every 5 minutes  https://crumbcompass.dk/ (Vercel; costs nothing)
+#   api      hourly at :26    https://crumbcompass.dk/api/v1/categories, which goes
+#                             Vercel -> Render crumbcompass-api -> Supabase, so it
+#                             checks the whole path including the database.
+#
+# The API is checked only hourly, three minutes after the hourly AI job
+# (ai-jobs.yml, :23) has woken the free Render instance: checking it every 5
+# minutes would keep production awake all month (about 744 of the 750 free
+# hours that staging and production share). A cold start still counts as up:
+# each attempt may take 90 seconds.
+#
+# Alerts go to the ntfy topic in the NTFY_TOPIC secret (phone app "ntfy") once
+# when a check starts failing and once when it recovers. The last state is kept
+# in the Actions cache. GitHub can start scheduled runs late, by 5 to 20 minutes
+# at busy times, so treat this as "you'll know within about half an hour".
+#
+# Secret: NTFY_TOPIC. Optional variable: NTFY_URL (default https://ntfy.sh).
+
+on:
+  schedule:
+    - cron: "*/5 * * * *" # website
+    - cron: "26 * * * *" # api
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: uptime-${{ github.event.schedule || 'manual' }}
+  cancel-in-progress: false
+
+jobs:
+  website:
+    name: website
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '*/5 * * * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+      - name: last state
+        uses: actions/cache/restore@v6
+        with:
+          path: .uptime
+          key: uptime-website-${{ github.run_id }}
+          restore-keys: uptime-website-
+      - name: check
+        id: check
+        env:
+          CHECK_NAME: crumbcompass.dk website
+          URLS: https://crumbcompass.dk/
+          MAX_TIME: "30"
+          STATE_FILE: .uptime/state
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          NTFY_URL: ${{ vars.NTFY_URL || 'https://ntfy.sh' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: .github/scripts/uptime_check.sh
+      # Saved only when the state changed, so the cache doesn't fill with copies.
+      - name: save state
+        if: steps.check.outputs.changed == 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .uptime
+          key: uptime-website-${{ github.run_id }}
+
+  api:
+    name: api
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '26 * * * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+      - name: last state
+        uses: actions/cache/restore@v6
+        with:
+          path: .uptime
+          key: uptime-api-${{ github.run_id }}
+          restore-keys: uptime-api-
+      - name: check
+        id: check
+        env:
+          CHECK_NAME: crumbcompass.dk API (Render crumbcompass-api)
+          URLS: https://crumbcompass.dk/api/v1/categories
+          MAX_TIME: "90"
+          STATE_FILE: .uptime/state
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          NTFY_URL: ${{ vars.NTFY_URL || 'https://ntfy.sh' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: .github/scripts/uptime_check.sh
+      # Saved only when the state changed, so the cache doesn't fill with copies.
+      - name: save state
+        if: steps.check.outputs.changed == 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .uptime
+          key: uptime-api-${{ github.run_id }}

@@ -56,6 +56,9 @@ services:
       # Empty = visitors through Vercel share Vercel's address for rate limits.
       - key: ORIGIN_SECRET
         sync: false
+      # Sentry project crumbcompass-api > Settings > Client Keys (DSN); empty = no error reports.
+      - key: SENTRY_DSN
+        sync: false
 
   # PRODUCTION (crumbcompass.dk, reached through the Vercel /api rewrite).
   # Free plan for now (Morten, 2026-12-14): it sleeps after 15 minutes without
@@ -112,4 +115,7 @@ services:
       # Same value as the Vercel env var ORIGIN_SECRET on project
       # crumbcompass-web-production (see the staging service above).
       - key: ORIGIN_SECRET
+        sync: false
+      # Sentry project crumbcompass-api > Settings > Client Keys (DSN); empty = no error reports.
+      - key: SENTRY_DSN
         sync: false

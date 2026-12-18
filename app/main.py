@@ -9,10 +9,14 @@ from fastapi.responses import JSONResponse
 import time
 
 from app.core.config import settings
+from app.core.monitoring import init_error_reporting
 from app.core.rate_limit import client_ip, current_client_ip, enforce
 from app.api.v1.router import api_router
 from app.utils.logging import app_logger, log_request
 
+
+# Before the app exists, so the SDK hooks into FastAPI and Starlette.
+init_error_reporting()
 
 # Create FastAPI application instance
 app = FastAPI(
