@@ -504,15 +504,14 @@ class SupabaseAuth(AuthProvider):
 
         claims = await self._verify_locally(token)  # 401 if malformed, badly signed or expired
         if claims is None:
-            # Legacy HS256 token or keys unavailable: let Supabase check it, then
-            # read the claims it has just vouched for.
-            response = await self._call("GET", "/user", token=token)
-            if response.status_code >= 400:
-                raise _invalid_token()
-            try:
-                claims = jwt.decode(token, options={"verify_signature": False})
-            except jwt.PyJWTError:
-                raise _invalid_token() from None
+            # The token's claims can only be trusted when checked against the
+            # project's public keys: Supabase's GET /user doesn't return `amr`.
+            # Both projects sign with ES256 (legacy HS256 keys are off), so this
+            # only happens while the key set can't be fetched.
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Could not check the reset link right now. Please try again in a moment.",
+            )
 
         methods = {
             entry.get("method") if isinstance(entry, dict) else entry
