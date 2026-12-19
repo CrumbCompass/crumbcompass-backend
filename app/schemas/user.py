@@ -69,6 +69,12 @@ class ForgotPasswordRequest(BaseModel):
     email: EmailStr
 
 
+class ResetPasswordRequest(BaseModel):
+    """Body for POST /auth/reset-password: the token from the reset link and the new password"""
+    access_token: str = Field(..., min_length=1)
+    new_password: str = Field(..., min_length=8)
+
+
 class UserUpdate(BaseModel):
     """
     Schema for updating a User (PATCH request)

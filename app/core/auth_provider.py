@@ -81,6 +81,14 @@ class AuthProvider(ABC):
     async def send_password_reset(self, email: str, redirect_to: Optional[str] = None) -> None:
         """Email a reset link. Never raises, and never reveals whether the email exists."""
 
+    @abstractmethod
+    async def complete_password_reset(self, token: str, new_password: str) -> dict:
+        """
+        Set a new password with the access token from a reset link, then end the
+        user's sessions. 401 link expired or invalid, 400 not from an email link
+        or password rejected.
+        """
+
     # ------------------------------------------------------------ admin (server-side key)
 
     @abstractmethod
