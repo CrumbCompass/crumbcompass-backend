@@ -117,6 +117,8 @@ class Settings(BaseSettings):
     # Password-reset emails (forgot-password).
     RATE_LIMIT_RESET_IP: str = "3/hour"
     RATE_LIMIT_RESET_EMAIL: str = "3/hour"
+    # Setting the new password from a reset link (reset-password), per client IP.
+    RATE_LIMIT_RESET_CONFIRM_IP: str = "10/hour"
     RATE_LIMIT_REFRESH_IP: str = "30/minute"
     # Password changes per user.
     RATE_LIMIT_LOGIN_CHANGE_USER: str = "5/hour"
@@ -151,7 +153,7 @@ class Settings(BaseSettings):
     @field_validator(
         "RATE_LIMIT_DEFAULT", "RATE_LIMIT_LOGIN_IP", "RATE_LIMIT_LOGIN_EMAIL",
         "RATE_LIMIT_REGISTER_IP", "RATE_LIMIT_RESET_IP",
-        "RATE_LIMIT_RESET_EMAIL", "RATE_LIMIT_REFRESH_IP",
+        "RATE_LIMIT_RESET_EMAIL", "RATE_LIMIT_RESET_CONFIRM_IP", "RATE_LIMIT_REFRESH_IP",
         "RATE_LIMIT_LOGIN_CHANGE_USER", "RATE_LIMIT_REVIEW_CREATE",
         "RATE_LIMIT_REVIEW_EDIT",
     )

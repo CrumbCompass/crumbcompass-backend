@@ -167,7 +167,8 @@ without the trailing slash (`/api/v1/bakeries` and `/api/v1/bakeries/`), so no r
 - `POST /api/v1/auth/logout` - Logout (placeholder)
 - `GET /api/v1/auth/profile` - Get current user
 - `POST /api/v1/auth/refresh` - Refresh token (delegated to frontend)
-- `POST /api/v1/auth/forgot-password` - Password reset (delegated to frontend)
+- `POST /api/v1/auth/forgot-password` - Email a password reset link
+- `POST /api/v1/auth/reset-password` - Set a new password with the token from that link (`{access_token, new_password}`)
 
 ### Bakeries (10 endpoints)
 - `GET /api/v1/bakeries/` - List bakeries (with filters)

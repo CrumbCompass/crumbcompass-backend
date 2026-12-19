@@ -17,6 +17,7 @@ from app.schemas.user import (
     UserResponse,
     RefreshRequest,
     ForgotPasswordRequest,
+    ResetPasswordRequest,
 )
 from app.models.user_models import User
 
@@ -234,3 +235,24 @@ async def forgot_password(body: ForgotPasswordRequest):
     return {
         "message": "If an account exists for that email, a password reset link has been sent."
     }
+
+
+@router.post(
+    "/reset-password",
+    dependencies=[Depends(limit_by_ip("reset-password", "RATE_LIMIT_RESET_CONFIRM_IP"))],
+)
+async def reset_password(body: ResetPasswordRequest):
+    """
+    Set a new password from a password reset link
+
+    Body: `{"access_token": "...", "new_password": "..."}` (new: min 8 characters).
+    The reset email links to the web client's /reset-password page with a
+    session token in the URL fragment; the page sends it here. Only a token
+    from an emailed link is accepted (not one from a password login). Every
+    session of the user is ended afterwards, so the user logs in again.
+
+    401 if the link has expired or was already used, 400 if the token is not
+    from a reset link or Supabase rejects the password.
+    """
+    await auth_client.complete_password_reset(body.access_token, body.new_password)
+    return {"message": "Your password has been changed. Log in with your new password."}
