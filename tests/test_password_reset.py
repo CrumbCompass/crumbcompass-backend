@@ -5,7 +5,6 @@ GoTrue and token checks are faked; nothing leaves the process.
 import time
 
 import httpx
-import jwt
 import pytest
 from fastapi import HTTPException
 
@@ -86,19 +85,10 @@ def test_expired_link_is_401(client, gotrue, monkeypatch):
     assert gotrue.calls == []
 
 
-def test_legacy_token_is_checked_by_supabase_first(client, gotrue, monkeypatch):
-    _token_claims(monkeypatch, None)
-    legacy = jwt.encode(_claims("otp"), "legacy-secret-for-tests-only-32bytes", algorithm="HS256")
-    r = client.post(f"{API}/auth/reset-password", json={"access_token": legacy, "new_password": "brand-new-password"})
-    assert r.status_code == 200, r.text
-    assert [c["method"] + " " + c["path"] for c in gotrue.calls] == ["GET /user", "PUT /user", "POST /logout"]
-
-
-def test_legacy_token_supabase_rejects_is_401(client, gotrue, monkeypatch):
-    _token_claims(monkeypatch, None)
-    gotrue.responses[("GET", "/user")] = (401, {"msg": "invalid JWT"})
-    assert _reset(client).status_code == 401
-    assert [c["path"] for c in gotrue.calls] == ["/user"]
+def test_token_that_cant_be_checked_locally_is_503(client, gotrue, monkeypatch):
+    _token_claims(monkeypatch, None)  # legacy HS256 token, or the key set is unreachable
+    assert _reset(client).status_code == 503
+    assert gotrue.calls == []
 
 
 def test_password_supabase_rejects_is_400(client, gotrue, monkeypatch):
