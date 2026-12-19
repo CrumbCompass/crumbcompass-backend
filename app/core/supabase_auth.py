@@ -25,6 +25,11 @@ JWKS_CACHE_SECONDS = 600
 JWKS_MIN_REFETCH_SECONDS = 30
 # Clock difference tolerated between Supabase and this server.
 JWT_LEEWAY_SECONDS = 10
+# How a session was started, from the token's `amr` claim. Supabase gives a
+# session from an emailed link or code (reset, magic link, sign-up confirmation)
+# the method "otp"; older versions also wrote "recovery" or "magiclink". Each
+# proves the person controls the email, which is what a password reset needs.
+EMAIL_LINK_AUTH_METHODS = {"otp", "recovery", "magiclink"}
 
 
 def _invalid_token() -> HTTPException:
@@ -484,6 +489,48 @@ class SupabaseAuth(AuthProvider):
         except httpx.HTTPError as e:
             print(f"Warning: password reset request failed: {e}")
 
+
+    async def complete_password_reset(self, token: str, new_password: str) -> dict:
+        """
+        Set a new password with the access token from a reset link.
+
+        The reset email's link logs the user in through Supabase and hands the
+        web client a session token. Only a session started from an emailed link
+        may set a password without the current one: a token from a normal
+        password login is refused, so a stolen login token can't be used to take
+        over the account. Afterwards every session of the user is ended.
+        """
+        self._require_configured()
+
+        claims = await self._verify_locally(token)  # 401 if malformed, badly signed or expired
+        if claims is None:
+            # The token's claims can only be trusted when checked against the
+            # project's public keys: Supabase's GET /user doesn't return `amr`.
+            # Both projects sign with ES256 (legacy HS256 keys are off), so this
+            # only happens while the key set can't be fetched.
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Could not check the reset link right now. Please try again in a moment.",
+            )
+
+        methods = {
+            entry.get("method") if isinstance(entry, dict) else entry
+            for entry in claims.get("amr") or []
+        }
+        if not methods & EMAIL_LINK_AUTH_METHODS:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="This is not a password reset link. Request a new reset email.",
+            )
+
+        result = await self.update_password(token, new_password)
+
+        try:
+            # End every session, so whoever may have known the old password is logged out.
+            await self._auth_request("POST", "/logout", token=token, params={"scope": "global"})
+        except Exception as e:
+            print(f"Warning: sign out after password reset failed: {e}")
+        return result
 
     # ------------------------------------------------------------------ admin API
     # Uses the secret key (sb_secret_..., SUPABASE_SECRET_KEY), server-side only.
