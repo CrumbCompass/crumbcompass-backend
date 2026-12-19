@@ -35,7 +35,7 @@ services:
         sync: false
       - key: SUPABASE_SECRET_KEY # sb_secret_...
         sync: false
-      # Leave empty until the web has a reset-password page (Supabase then uses its Site URL)
+      # Optional: the web reset page, e.g. https://crumbcompass.dk/reset-password (must be in Supabase Redirect URLs). Empty = Supabase Site URL; the web forwards reset links from any page to /reset-password
       - key: PASSWORD_RESET_REDIRECT_URL
         sync: false
       # JSON list of the staging web origin(s), e.g. ["https://crumbcompass-staging.vercel.app"]
