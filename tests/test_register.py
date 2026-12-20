@@ -9,7 +9,7 @@ from app.core.security import auth_client
 from app.models import User
 
 API = "/api/v1"
-WEB_BODY = {"username": "newbaker", "email": "new.baker@example.dk", "password": "a-good-password", "profilePicture": 1}
+WEB_BODY = {"username": "newbaker", "email": "new.baker@example.dk", "password": "A-good-passw0rd", "profilePicture": 1}
 
 
 class FakeSignUp:
@@ -81,3 +81,30 @@ def test_register_email_already_in_supabase_is_409(client, gotrue, db):
 
 def test_register_invalid_email_is_422(client, gotrue):
     assert client.post(f"{API}/auth/register", json={**WEB_BODY, "email": "nope"}).status_code == 422
+
+
+# The live Supabase project's rule (crumbcompass-docs LOCK-IN.md): 8+ characters with
+# a lowercase letter, an uppercase letter, a number and a symbol. We refuse a weak
+# password ourselves, before Supabase, so the user gets our message.
+@pytest.mark.parametrize("password", [
+    "Sh0rt!",        # too short
+    "croissants",    # the real-world case: lowercase only
+    "CROISSANT5!",   # no lowercase
+    "croissant5!",   # no uppercase
+    "Croissants!",   # no number
+    "Croissant55",   # no symbol
+    "Croissant5 ",   # a space is not one of Supabase's symbols
+])
+def test_register_weak_password_is_422_before_supabase(client, gotrue, password):
+    r = client.post(f"{API}/auth/register", json={**WEB_BODY, "password": password})
+    assert r.status_code == 422
+    assert "lowercase letter, an uppercase letter, a number and a symbol" in r.text
+    assert gotrue.calls == []
+
+
+def test_register_weak_password_message_is_clean(client, gotrue):
+    r = client.post(f"{API}/auth/register", json={**WEB_BODY, "password": "croissants"})
+    assert r.json()["detail"][0]["msg"] == (
+        "Password must have at least 8 characters, with a lowercase letter, "
+        "an uppercase letter, a number and a symbol"
+    )
