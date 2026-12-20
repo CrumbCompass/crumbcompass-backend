@@ -2,8 +2,24 @@
 Pydantic schemas for User model
 """
 from datetime import datetime
-from typing import Optional
-from pydantic import AliasChoices, BaseModel, EmailStr, Field, ConfigDict
+from typing import Annotated, Optional
+from pydantic import AfterValidator, AliasChoices, BaseModel, EmailStr, Field, ConfigDict
+from pydantic_core import PydanticCustomError
+
+from app.utils.validators import PASSWORD_RULE, password_problem
+
+
+def _check_new_password(value: str) -> str:
+    problem = password_problem(value)
+    if problem:
+        # A custom error keeps the message clean (no "Value error, " prefix): the web shows it as is
+        raise PydanticCustomError("weak_password", problem)
+    return value
+
+
+# Any password a user sets (sign-up, admin create, change, reset): the same rule as
+# the live Supabase project, checked here so the user gets our message, not Supabase's.
+NewPassword = Annotated[str, AfterValidator(_check_new_password), Field(description=f"New password: {PASSWORD_RULE}")]
 
 
 class UserBase(BaseModel):
@@ -31,7 +47,7 @@ class UserCreate(BaseModel):
 
     username: str = Field(..., min_length=1, max_length=80)
     email: EmailStr
-    password: str = Field(..., min_length=8, description="User password (min 8 characters)")
+    password: NewPassword
     profilePicture: Optional[int] = Field(1)
 
 
@@ -43,7 +59,7 @@ class AdminUserCreate(BaseModel):
 
     username: str = Field(..., min_length=1, max_length=24)
     email: EmailStr
-    password: str = Field(..., min_length=8, description="Initial password (min 8 characters)")
+    password: NewPassword
     profilePicture: Optional[int] = Field(1, ge=1)
     isAdmin: bool = Field(False, description="Give the new user admin rights")
 
@@ -56,7 +72,7 @@ class UserLogin(BaseModel):
 class PasswordChange(BaseModel):
     """Schema for changing a user's password"""
     current_password: str = Field(..., min_length=1)
-    new_password: str = Field(..., min_length=8)
+    new_password: NewPassword
 
 
 class RefreshRequest(BaseModel):
@@ -72,7 +88,7 @@ class ForgotPasswordRequest(BaseModel):
 class ResetPasswordRequest(BaseModel):
     """Body for POST /auth/reset-password: the token from the reset link and the new password"""
     access_token: str = Field(..., min_length=1)
-    new_password: str = Field(..., min_length=8)
+    new_password: NewPassword
 
 
 class UserUpdate(BaseModel):

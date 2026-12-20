@@ -296,7 +296,7 @@ async def change_password(
     Requires authentication and ownership.
     Updates the password in Supabase (not stored locally).
 
-    Body: `{"current_password": "...", "new_password": "..."}` (new: min 8 characters).
+    Body: `{"current_password": "...", "new_password": "..."}` (new: see the password rule in `NewPassword`).
     The current password is checked with Supabase before the change, so a
     stolen access token alone cannot change the password.
 
@@ -316,7 +316,7 @@ async def change_password(
             detail="Not authorized to change this password"
         )
 
-    # Length rules come from PasswordChange (new_password: min 8 characters).
+    # The password rule comes from PasswordChange (NewPassword).
     if password_data.new_password == password_data.current_password:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

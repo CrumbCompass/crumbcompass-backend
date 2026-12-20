@@ -245,7 +245,7 @@ async def reset_password(body: ResetPasswordRequest):
     """
     Set a new password from a password reset link
 
-    Body: `{"access_token": "...", "new_password": "..."}` (new: min 8 characters).
+    Body: `{"access_token": "...", "new_password": "..."}` (new: see the password rule in `NewPassword`).
     The reset email links to the web client's /reset-password page with a
     session token in the URL fragment; the page sends it here. Only a token
     from an emailed link is accepted (not one from a password login). Every
