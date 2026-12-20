@@ -185,36 +185,34 @@ def validate_phone_number(phone: str, country_code: str = "DK") -> Tuple[bool, s
     return True, phone
 
 
-def validate_password_strength(password: str, min_length: int = 8) -> Tuple[bool, str]:
-    """
-    Validate password strength
+# The live Supabase project's password rule (Authentication > Sign In / Providers >
+# Email, recorded in crumbcompass-docs LOCK-IN.md): at least 8 characters with a
+# lowercase letter, an uppercase letter, a digit and a symbol. Supabase counts only
+# these ASCII characters, so we do too (a Danish "Æ" is not an uppercase letter here).
+PASSWORD_MIN_LENGTH = 8
+PASSWORD_SYMBOLS = "!@#$%^&*()_+-=[]{};'\\:\"|<>?,./`~"  # noqa: S105  # nosec B105
+PASSWORD_RULE = (
+    f"at least {PASSWORD_MIN_LENGTH} characters, with a lowercase letter, "
+    "an uppercase letter, a number and a symbol"
+)
 
-    Args:
-        password: Password to validate
-        min_length: Minimum password length (default: 8)
 
-    Returns:
-        Tuple of (is_valid, None_or_error_message)
+def password_problem(password: str) -> str | None:
+    """Return why a new password breaks the rule, or None if it is fine."""
+    if (
+        len(password) < PASSWORD_MIN_LENGTH
+        or not re.search(r"[a-z]", password)
+        or not re.search(r"[A-Z]", password)
+        or not re.search(r"[0-9]", password)
+        or not any(c in PASSWORD_SYMBOLS for c in password)
+    ):
+        return f"Password must have {PASSWORD_RULE}"
+    return None
 
-    Requirements:
-    - Minimum length (default 8 characters)
-    - At least one uppercase letter
-    - At least one lowercase letter
-    - At least one digit
-    """
+
+def validate_password_strength(password: str) -> Tuple[bool, str]:
+    """Check a new password against the rule. Returns (is_valid, None_or_error_message)."""
     if not password:
         return False, "Password is required"
-
-    if len(password) < min_length:
-        return False, f"Password must be at least {min_length} characters long"
-
-    if not re.search(r'[A-Z]', password):
-        return False, "Password must contain at least one uppercase letter"
-
-    if not re.search(r'[a-z]', password):
-        return False, "Password must contain at least one lowercase letter"
-
-    if not re.search(r'\d', password):
-        return False, "Password must contain at least one digit"
-
-    return True, None
+    problem = password_problem(password)
+    return (problem is None), problem

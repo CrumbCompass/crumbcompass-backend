@@ -145,12 +145,12 @@ def test_login_auto_created_profile_is_linked(client, gotrue, db):
 
 def test_register_and_admin_create_store_the_supabase_id(client, gotrue, db):
     r = client.post(f"{API}/auth/register",
-                    json={"username": "newbie", "email": "newbie@example.dk", "password": "a-good-password"})
+                    json={"username": "newbie", "email": "newbie@example.dk", "password": "A-good-passw0rd"})
     assert r.status_code == 201, r.text
     assert _profile(db, "newbie@example.dk").auth_user_id == "uuid-signup"
 
     _Auth.email = "admin@example.dk"
-    r = client.post(f"{API}/users", json={"username": "made", "email": "made@example.dk", "password": "a-good-password"})
+    r = client.post(f"{API}/users", json={"username": "made", "email": "made@example.dk", "password": "A-good-passw0rd"})
     assert r.status_code == 201, r.text
     assert _profile(db, "made@example.dk").auth_user_id == "uuid-admin-created"
 

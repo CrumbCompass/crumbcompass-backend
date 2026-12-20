@@ -14,7 +14,7 @@ SECRET = "sb_secret_test"
 BODY = {
     "username": "newbaker",
     "email": "new.baker@example.dk",
-    "password": "a-good-password",
+    "password": "A-good-passw0rd",
     "profilePicture": 3,
     "isAdmin": False,
 }
@@ -55,7 +55,7 @@ def test_admin_creates_a_confirmed_user_with_the_secret_key(client, as_admin, go
     assert gotrue.calls == [{
         "method": "POST", "path": "/admin/users", "token": None, "api_key": SECRET,
         "json": {
-            "email": "new.baker@example.dk", "password": "a-good-password",
+            "email": "new.baker@example.dk", "password": "A-good-passw0rd",
             "email_confirm": True, "user_metadata": {"username": "newbaker"},
         },
     }]
