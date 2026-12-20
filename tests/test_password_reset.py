@@ -12,7 +12,7 @@ from app.core.security import auth_client
 
 API = "/api/v1"
 RESET_TOKEN = "token-from-reset-link"
-NEW_PASSWORD = "brand-new-password"  # noqa: S105 - test value
+NEW_PASSWORD = "Brand-new-passw0rd"  # noqa: S105 - test value
 
 
 def _claims(*methods):
@@ -59,7 +59,7 @@ def test_reset_link_sets_the_password_and_ends_all_sessions(client, gotrue, monk
     assert r.status_code == 200, r.text
     assert gotrue.calls[0] == {
         "method": "PUT", "path": "/user", "token": RESET_TOKEN,
-        "json": {"password": "brand-new-password"}, "params": None,
+        "json": {"password": "Brand-new-passw0rd"}, "params": None,
     }
     assert gotrue.calls[1]["path"] == "/logout"
     assert gotrue.calls[1]["params"] == {"scope": "global"}
@@ -101,3 +101,8 @@ def test_password_supabase_rejects_is_400(client, gotrue, monkeypatch):
 
 def test_short_password_is_422(client, gotrue):
     assert _reset(client, password="short").status_code == 422
+
+
+def test_reset_with_weak_password_is_422(client):
+    # Long enough, but no uppercase, number or symbol (the live Supabase rule)
+    assert _reset(client, password="croissants").status_code == 422

@@ -154,7 +154,7 @@ def test_forgot_password_is_limited_per_ip(client, gotrue):
 
 def test_register_is_limited_per_ip(client, monkeypatch):
     monkeypatch.setattr(settings, "RATE_LIMIT_REGISTER_IP", "1/hour")
-    body = {"username": "newbie", "email": "newbie@example.dk", "password": "pw-1234567"}
+    body = {"username": "newbie", "email": "newbie@example.dk", "password": "Pw-1234567"}
     first = client.post(f"{API}/auth/register", json=body)
     assert first.status_code != 429  # 503 here: Supabase is off in tests
     assert client.post(f"{API}/auth/register", json=body).status_code == 429

@@ -57,21 +57,21 @@ def _maja_id(db):
 def test_change_password_updates_the_callers_own_session(client, as_user, gotrue, db):
     r = client.post(
         f"{API}/users/{_maja_id(db)}/change-password",
-        json={"current_password": "old-password", "new_password": "new-password-123"},
+        json={"current_password": "old-password", "new_password": "New-password-123"},
         headers=AUTH,
     )
     assert r.status_code == 200, r.text
     update = [c for c in gotrue.calls if c["path"] == "/user"]
     assert update == [{
         "method": "PUT", "path": "/user", "token": TOKEN,
-        "json": {"password": "new-password-123"}, "params": None,
+        "json": {"password": "New-password-123"}, "params": None,
     }]
 
 
 def test_change_password_wrong_current_password_is_400(client, as_user, gotrue, db):
     r = client.post(
         f"{API}/users/{_maja_id(db)}/change-password",
-        json={"current_password": "guess", "new_password": "new-password-123"},
+        json={"current_password": "guess", "new_password": "New-password-123"},
         headers=AUTH,
     )
     assert r.status_code == 400
@@ -80,8 +80,8 @@ def test_change_password_wrong_current_password_is_400(client, as_user, gotrue, 
 
 @pytest.mark.parametrize("body", [
     {"current_password": "old-password", "new_password": "short"},
-    {"new_password": "new-password-123"},
-    {"currentPassword": "old-password", "newPassword": "new-password-123"},
+    {"new_password": "New-password-123"},
+    {"currentPassword": "old-password", "newPassword": "New-password-123"},
 ])
 def test_change_password_bad_body_is_422(client, as_user, gotrue, db, body):
     r = client.post(f"{API}/users/{_maja_id(db)}/change-password", json=body, headers=AUTH)
@@ -91,7 +91,7 @@ def test_change_password_bad_body_is_422(client, as_user, gotrue, db, body):
 def test_change_password_same_password_is_400(client, as_user, gotrue, db):
     r = client.post(
         f"{API}/users/{_maja_id(db)}/change-password",
-        json={"current_password": "old-password", "new_password": "old-password"},
+        json={"current_password": "Old-passw0rd!", "new_password": "Old-passw0rd!"},
         headers=AUTH,
     )
     assert r.status_code == 400
@@ -102,7 +102,7 @@ def test_cannot_change_someone_elses_password(client, as_user, gotrue, db):
     other = db.query(User).filter(User.email == "thomas.r@example.dk").one().id
     r = client.post(
         f"{API}/users/{other}/change-password",
-        json={"current_password": "old-password", "new_password": "new-password-123"},
+        json={"current_password": "old-password", "new_password": "New-password-123"},
         headers=AUTH,
     )
     assert r.status_code == 403
@@ -113,7 +113,7 @@ def test_change_password_supabase_rejection_is_400_not_500(client, as_user, gotr
     gotrue.responses[("PUT", "/user")] = (422, {"msg": "Password is too weak"})
     r = client.post(
         f"{API}/users/{_maja_id(db)}/change-password",
-        json={"current_password": "old-password", "new_password": "new-password-123"},
+        json={"current_password": "old-password", "new_password": "New-password-123"},
         headers=AUTH,
     )
     assert r.status_code == 400
@@ -211,7 +211,7 @@ async def test_project_key_goes_only_in_apikey_header(wire):
 
 @pytest.mark.anyio
 async def test_user_token_goes_in_authorization(wire):
-    result = await auth_client.update_password("user-jwt", "new-password-123")
+    result = await auth_client.update_password("user-jwt", "New-password-123")
     req = wire[-1]
     assert req.headers["authorization"] == "Bearer user-jwt"
     assert req.headers["apikey"] == "sb_publishable_abc"
@@ -232,3 +232,12 @@ def test_login_wrong_password_stays_generic_for_unconfirmed(client, gotrue):
     r = client.post(f"{API}/auth/login", json={"email": "maja.l@example.dk", "password": "guess"})
     assert r.status_code == 401
     assert r.json()["detail"] == "Invalid credentials"
+
+
+def test_change_password_weak_new_password_is_422(client, as_user, gotrue, db):
+    r = client.post(
+        f"{API}/users/{_maja_id(db)}/change-password",
+        json={"current_password": "old-password", "new_password": "croissants"},
+        headers=AUTH,
+    )
+    assert r.status_code == 422
