@@ -18,7 +18,8 @@ name: AI jobs
 # Needs repository secrets (Settings > Secrets and variables > Actions):
 #   AI_JOBS_TOKEN_PRODUCTION  same value as AI_JOBS_TOKEN on Render crumbcompass-api
 #   AI_JOBS_TOKEN_STAGING     same value as AI_JOBS_TOKEN on Render crumbcompass-api-staging
-# An environment whose secret is empty is skipped.
+# and the repository variable AI_JOBS_PRODUCTION_URL (the production service's address; see
+# crumbcompass-docs DEPLOY.md). An environment whose secret or URL is empty is skipped.
 #
 # GitHub may start a scheduled run late or, under heavy load, skip one; the
 # next run picks up whatever was missed. Run by hand: Actions > AI jobs > Run workflow.
@@ -52,7 +53,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      PRODUCTION_URL: https://crumbcompass-api.onrender.com
+      PRODUCTION_URL: ${{ vars.AI_JOBS_PRODUCTION_URL }}
       STAGING_URL: https://crumbcompass-api-staging.onrender.com
       TOKEN_PRODUCTION: ${{ secrets.AI_JOBS_TOKEN_PRODUCTION }}
       TOKEN_STAGING: ${{ secrets.AI_JOBS_TOKEN_STAGING }}
@@ -68,6 +69,10 @@ jobs:
           call() { # environment job
             local url token
             if [ "$1" = production ]; then url=$PRODUCTION_URL; token=$TOKEN_PRODUCTION; else url=$STAGING_URL; token=$TOKEN_STAGING; fi
+            if [ -z "$url" ]; then
+              echo "::notice::Skipping $1 $2: variable AI_JOBS_${1^^}_URL is not set"
+              return 0
+            fi
             if [ -z "$token" ]; then
               echo "::notice::Skipping $1 $2: secret AI_JOBS_TOKEN_${1^^} is not set"
               return 0
