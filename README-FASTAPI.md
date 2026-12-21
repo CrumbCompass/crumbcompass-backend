@@ -2,7 +2,7 @@
 
 FastAPI backend for the CrumbCompass bakery review system.
 
-**Status**: Staging is live on Render (Frankfurt) against the Supabase project `crumbcompass-staging`. Production is not set up yet. Hosting: [crumbcompass-docs `DEPLOY.md`](https://github.com/CrumbCompass/crumbcompass-docs/blob/main/DEPLOY.md); CI checks: [`CI.md`](https://github.com/CrumbCompass/crumbcompass-docs/blob/main/CI.md); what's left for v1.0: [`STATUS.md`](https://github.com/CrumbCompass/crumbcompass-docs/blob/main/STATUS.md).
+**Status**: v1.0 is live: production (`crumbcompass-api`, `api.crumbcompass.dk`) and staging (`crumbcompass-api-staging`) run on Render (Frankfurt), each with its own Supabase project. Hosting: [crumbcompass-docs `DEPLOY.md`](https://github.com/CrumbCompass/crumbcompass-docs/blob/main/DEPLOY.md); CI checks: [`CI.md`](https://github.com/CrumbCompass/crumbcompass-docs/blob/main/CI.md); open work: [this repo's issues](https://github.com/CrumbCompass/crumbcompass-backend/issues).
 
 ---
 
