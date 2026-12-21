@@ -4,7 +4,7 @@
 
 ## Task
 
-<!-- STATUS.md task ID (e.g. W-3) or issue link. Linked PRs in other repos, if any. -->
+<!-- The issue this PR does: `Closes #N` (another repo: `Closes CrumbCompass/<repo>#N`). Linked PRs in other repos, if any. -->
 
 ## How it was tested
 

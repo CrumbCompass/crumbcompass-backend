@@ -34,7 +34,7 @@ Rules for migrations that will run on live data:
 
 ## The live database
 
-The live database already records revision `66ecb76f2038` (the baseline) in its `alembic_version` table, so it is at head today and `alembic upgrade head` there does nothing. New migrations reach it only through a deliberate `alembic upgrade head`, which a human runs or approves (STATUS hard rule: no Supabase change without a human). The deploy pipeline (I-2) will run it as a release step before the new backend starts.
+The live database already records revision `66ecb76f2038` (the baseline) in its `alembic_version` table, so it is at head today and `alembic upgrade head` there does nothing. New migrations reach it only through a deliberate `alembic upgrade head`, which a human runs or approves (hard rule in crumbcompass-docs `claude/WORKFLOW.md`: no Supabase change without a human). The deploy pipeline (I-2) will run it as a release step before the new backend starts.
 
 To preview exactly what would run, without connecting:
 
