@@ -32,6 +32,10 @@ Rules for migrations that will run on live data:
 
 `tests/test_migrations.py` fails when the models and the migrations disagree, so a model change without a migration breaks CI.
 
+## New tables: keep them closed
+
+Supabase grants `anon` and `authenticated` access to anything `postgres` or `supabase_admin` creates in `public`. Revision `f3a9c7d1e5b2` (issue #45) revokes that for existing objects and for objects created later by `postgres` and `crumbcompass_api`. Every new table still needs `ENABLE ROW LEVEL SECURITY` plus the `service_role_all` policy (see `e8f2b6c4a1d7`), and after creating one in a dashboard or SQL editor, check `has_table_privilege('anon', 'public.<table>', 'select')` is false. The Supabase Advisors (security) must show no `pg_graphql_*_table_exposed` warnings on either project.
+
 ## The live database
 
 The live database already records revision `66ecb76f2038` (the baseline) in its `alembic_version` table, so it is at head today and `alembic upgrade head` there does nothing. New migrations reach it only through a deliberate `alembic upgrade head`, which a human runs or approves (hard rule in crumbcompass-docs `claude/WORKFLOW.md`: no Supabase change without a human). The deploy pipeline (I-2) will run it as a release step before the new backend starts.
