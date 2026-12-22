@@ -1,0 +1,45 @@
+# gitleaks config for the secret-scan CI job. Default rules, plus CrumbCompass rules.
+# Public repo: nothing attack-relevant (crumbcompass-docs claude/WORKFLOW.md). The rules are general patterns, never real values.
+[extend]
+useDefault = true
+
+
+# --- CrumbCompass public-repo rules (see crumbcompass-docs claude/WORKFLOW.md) ---
+# Nothing attack-relevant in a public repo: no hard-coded passwords, no internal ids.
+# These are general patterns on purpose; they never contain a real value.
+
+[[rules]]
+id = "cc-vercel-id"
+description = "Vercel team or project id (keep in GitHub variables, values in the private docs)"
+regex = '''\b(?:team|prj)_[A-Za-z0-9]{20,}\b'''
+keywords = ["team_", "prj_"]
+
+[[rules]]
+id = "cc-supabase-project-ref"
+description = "Supabase project ref (20 lowercase letters) next to a Supabase host, URL or label"
+regex = '''(?i)(?:supabase|project[_ -]?ref)[^\n]{0,80}\b[a-z]{20}\b|\b[a-z]{20}\.supabase\.co\b'''
+keywords = ["supabase", "project_ref", "project-ref", "project ref"]
+
+[[rules]]
+id = "cc-render-service-id"
+description = "Render service id"
+regex = '''\bsrv-[a-z0-9]{20}\b'''
+keywords = ["srv-"]
+
+[[rules]]
+id = "cc-cloudflare-id"
+description = "Cloudflare account id or D1 database id"
+regex = '''(?i)(?:account[_ -]?id|database[_ -]?id|d1)[^\n]{0,40}\b(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b'''
+keywords = ["account", "database_id", "d1"]
+
+[[rules]]
+id = "cc-ntfy-topic-url"
+description = "ntfy alert topic in a URL (the topic name is the secret)"
+regex = '''ntfy\.sh/[A-Za-z0-9_-]{12,}'''
+keywords = ["ntfy.sh/"]
+
+[[rules]]
+id = "cc-hardcoded-test-password"
+description = "Hard-coded test, admin, demo or default password. Read it from the environment instead"
+regex = '''(?i)\b(?:test|admin|demo|default|user|secret)[a-z]{0,12}passw(?:or)?d[a-z]{0,6}[0-9]{2,}[!@#$%]?|["'](?:admin|demo|test|user|root|default)[0-9]{3,}["']'''
+keywords = ["passw", "admin", "demo", "test", "user", "root", "default"]

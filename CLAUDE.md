@@ -18,7 +18,7 @@ The CrumbCompass REST API: FastAPI + SQLAlchemy on Supabase Postgres, Supabase A
 
 **Branches:** `main` is staging (Render deploys it after checks pass). `production` is production: a release is a PR from `main` into `production` (the `Release` check refuses any other source), and merging it deploys. Never open a feature PR into `production`. A merge into `production` runs migrations against the real database, so only Morten or Vincent merge it.
 
-CI also runs `.github/workflows/security.yml` on every PR: `pip-audit` (vulnerable dependencies), `bandit` and `semgrep` (code), `gitleaks` (secrets in the whole history) and a Docker build with a `/health` smoke test and a Grype image scan. All of them must pass. A new advisory against an existing dependency turns them red too: upgrade the package in `requirements.txt` and run `pytest`.
+CI also runs `.github/workflows/security.yml` on every PR: `pip-audit` (vulnerable dependencies), `bandit` and `semgrep` (code), `gitleaks` (secrets in the whole history) and a Docker build with a `/health` smoke test and a Grype image scan. All of them must pass. `.gitleaks.toml` adds our own rules (hard-coded passwords, Supabase/Vercel/Render/Cloudflare ids, alert-topic URLs): a hit fails the PR. Move the value to a secret or repo variable; the rules are general patterns, so never put an exact value in one. A new advisory against an existing dependency turns them red too: upgrade the package in `requirements.txt` and run `pytest`.
 
 ## Layout
 
