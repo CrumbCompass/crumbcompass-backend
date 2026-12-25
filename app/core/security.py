@@ -244,3 +244,19 @@ async def get_current_user_optional(
         pass
 
     return None
+
+
+async def get_review_author(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(HTTPBearer(auto_error=False)),
+    db: Session = Depends(get_db)
+) -> Optional[User]:
+    """
+    Who writes a new review: the user, or None for a guest who sends no login.
+
+    Unlike get_current_user_optional, a login that is no longer valid is an error (401).
+    The web then renews it and sends the review again, instead of the review being
+    saved without its author.
+    """
+    if not credentials:
+        return None
+    return await get_current_user(await auth_client.verify_token(credentials.credentials), db)

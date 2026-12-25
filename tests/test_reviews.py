@@ -1,4 +1,11 @@
 """Writing reviews: logged in and anonymous."""
+import pytest
+from fastapi import HTTPException
+
+from app.main import app  # first: app.core.security has a circular import with app.api.deps
+from app.core import security
+from app.models.review_models import BakeryReview, ProductReview
+
 API = "/api/v1"
 
 
@@ -50,3 +57,22 @@ def test_logged_in_user_can_review_product(client, as_user):
         json={"review": "Flaky", "overallRating": 8, "productId": product_id},
     )
     assert r.status_code == 201, r.text
+
+
+@pytest.mark.parametrize("kind, item", [("bakery", {"bakeryId": 1}), ("product", {"productId": 1})])
+def test_review_with_a_login_that_ended_is_refused_not_saved_without_author(client, db, monkeypatch, kind, item):
+    async def ended(token):
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+
+    monkeypatch.setattr(security.auth_client, "verify_token", ended)
+    app.dependency_overrides.clear()  # the real login check
+    model = BakeryReview if kind == "bakery" else ProductReview
+    before = db.query(model).count()
+    body = {**item, "overallRating": 8, "review": "Typed before the login ended."}
+
+    response = client.post(f"/api/v1/reviews/{kind}", json=body, headers={"Authorization": "Bearer old"})
+
+    assert response.status_code == 401
+    assert db.query(model).count() == before
+    # Without any login it is still a guest review
+    assert client.post(f"/api/v1/reviews/{kind}", json=body).status_code == 201
