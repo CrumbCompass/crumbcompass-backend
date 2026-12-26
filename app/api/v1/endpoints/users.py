@@ -136,15 +136,14 @@ async def create_user(
 async def search_users(
     q: str = Query(..., min_length=2, description="Search term (username or email)"),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    admin: User = Depends(get_current_admin_user),
 ):
     """
-    Search users by username or email
+    Search users by username or email (admin only, like the list of users)
 
-    Requires authentication.
     Returns users matching the search term (case-insensitive).
 
-    Authentication: Bearer token required.
+    Authentication: Bearer token required with admin privileges.
     """
     users = (
         db.query(User)
