@@ -67,3 +67,15 @@ def test_admin_deletes_user_and_their_reviews(client, as_admin, db):
 
 def test_delete_unknown_user_is_404(client, as_admin):
     assert client.delete(f"{API}/users/99999").status_code == 404
+
+
+def test_user_search_is_for_admins(client, as_admin):
+    found = client.get(f"{API}/users/search", params={"q": "THOMAS"})
+    assert found.status_code == 200, found.text
+    assert [u["email"] for u in found.json()] == ["thomas.r@example.dk"]
+
+
+def test_a_user_cannot_search_other_users(client, as_user):
+    r = client.get(f"{API}/users/search", params={"q": "example"})
+    assert r.status_code == 403
+    assert "@" not in r.text

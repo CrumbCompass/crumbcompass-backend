@@ -30,7 +30,7 @@ from app.models.review_models import (
 from app.models.bakery_models import Bakery
 from app.models.product_models import Product
 from app.models.user_models import User
-from app.core.security import get_current_user, get_current_user_optional, get_current_admin_user
+from app.core.security import get_current_user, get_current_user_optional, get_current_admin_user, get_review_author
 from app.core.rate_limit import client_ip, enforce
 from app.services.ai_reviews import apply_local_filter, run_daily_job_in_background
 
@@ -39,7 +39,7 @@ router = APIRouter()
 
 async def limit_review_create(
     request: Request,
-    current_user: Optional[User] = Depends(get_current_user_optional),
+    current_user: Optional[User] = Depends(get_review_author),
 ) -> None:
     """New reviews per user, or per client IP for anonymous reviews."""
     subject = f"user:{current_user.id}" if current_user else f"ip:{client_ip(request)}"
@@ -232,14 +232,15 @@ def get_bakery_reviews_by_user(
 async def create_bakery_review(
     review_data: BakeryReviewCreate,
     db: Session = Depends(get_db),
-    current_user: Optional[User] = Depends(get_current_user_optional),
+    current_user: Optional[User] = Depends(get_review_author),
 ):
     """
     Create a new bakery review
 
     Supports both authenticated and anonymous reviews.
     - If authenticated, userId in payload is ignored and current user is used
-    - If not authenticated, anonymous review is created (no userId)
+    - If no login is sent, anonymous review is created (no userId)
+    - If the login sent is no longer valid: 401, nothing is saved
 
     Rating validation:
     - overallRating: 1-10 (required)
@@ -503,14 +504,15 @@ def get_product_reviews_by_user(
 async def create_product_review(
     review_data: ProductReviewCreate,
     db: Session = Depends(get_db),
-    current_user: Optional[User] = Depends(get_current_user_optional),
+    current_user: Optional[User] = Depends(get_review_author),
 ):
     """
     Create a new product review
 
     Supports both authenticated and anonymous reviews.
     - If authenticated, userId in payload is ignored and current user is used
-    - If not authenticated, anonymous review is created (no userId)
+    - If no login is sent, anonymous review is created (no userId)
+    - If the login sent is no longer valid: 401, nothing is saved
 
     Rating validation:
     - overallRating: 1-10 (required)

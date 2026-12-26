@@ -25,7 +25,7 @@ assert settings.DATABASE_URL.startswith("sqlite:///"), "Tests must never run aga
 
 from app.main import app  # noqa: E402  (import first: app.core.security has a circular import with app.api.deps)
 from app.core.database import SessionLocal  # noqa: E402
-from app.core.security import find_profile, get_current_auth_user, get_current_user_optional  # noqa: E402
+from app.core.security import find_profile, get_current_auth_user, get_current_user_optional, get_review_author  # noqa: E402
 from app.models import User  # noqa: E402
 from app.utils.caching import cache  # noqa: E402
 from app.core.rate_limit import limiter  # noqa: E402
@@ -85,6 +85,7 @@ def fresh_db():
 def client():
     app.dependency_overrides[get_current_auth_user] = _fake_auth_user
     app.dependency_overrides[get_current_user_optional] = _fake_optional_user
+    app.dependency_overrides[get_review_author] = _fake_optional_user
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()

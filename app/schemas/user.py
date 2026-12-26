@@ -3,9 +3,10 @@ Pydantic schemas for User model
 """
 from datetime import datetime
 from typing import Annotated, Optional
-from pydantic import AfterValidator, AliasChoices, BaseModel, EmailStr, Field, ConfigDict
+from pydantic import AfterValidator, AliasChoices, AliasPath, BaseModel, EmailStr, Field, ConfigDict
 from pydantic_core import PydanticCustomError
 
+from app.schemas.review import BakeryReviewInDB, ProductReviewInDB
 from app.utils.validators import PASSWORD_RULE, password_problem
 
 
@@ -75,6 +76,11 @@ class PasswordChange(BaseModel):
     new_password: NewPassword
 
 
+class AccountDelete(BaseModel):
+    """Body for POST /users/{id}/delete-account"""
+    current_password: str = Field(..., min_length=1)
+
+
 class RefreshRequest(BaseModel):
     """Body for POST /auth/refresh"""
     refresh_token: str = Field(..., min_length=1)
@@ -132,3 +138,23 @@ class UserResponse(UserInDB):
     # product_reviews: Optional[List['ProductReviewResponse']] = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class ExportedBakeryReview(BakeryReviewInDB):
+    """One bakery review in the user's data export"""
+    review: Optional[str] = None  # the column allows a score without words
+    bakeryName: Optional[str] = Field(None, validation_alias=AliasPath("bakery", "name"))
+
+
+class ExportedProductReview(ProductReviewInDB):
+    """One product review in the user's data export"""
+    review: Optional[str] = None
+    productName: Optional[str] = Field(None, validation_alias=AliasPath("product", "name"))
+
+
+class UserExport(BaseModel):
+    """A user's own data, for GET /users/{id}/export: the profile and all reviews"""
+    exportedAt: datetime
+    profile: UserInDB
+    bakeryReviews: list[ExportedBakeryReview]
+    productReviews: list[ExportedProductReview]

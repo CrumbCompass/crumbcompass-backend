@@ -66,3 +66,42 @@ jobs:
       # Same schema as Supabase, including the service_role RLS policies.
       - run: psql "$MIGRATIONS_TEST_DATABASE_URL" -c "CREATE ROLE service_role NOLOGIN"
       - run: pytest tests/test_migrations.py
+
+  contract:
+    name: api contract
+    # /api/v1 only grows: fails a PR that removes or renames a route or field, or changes
+    # its type (rule: CLAUDE.md, "Pitfalls"). Compares the OpenAPI schema of the PR with
+    # the branch it merges into.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      OASDIFF_VERSION: 1.46.0
+      OASDIFF_SHA256: f426537c8798109d096d2b72e63b02bfcc1de03f3b732c215032b872f76b39c9
+      # Only to import the app, as in tests/conftest.py: nothing is started or connected.
+      DATABASE_URL: sqlite:///./contract.db
+      ENVIRONMENT: test
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2 # the merge commit and its first parent, the target branch
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: write both schemas
+        run: |
+          git worktree add --quiet "$RUNNER_TEMP/base" HEAD^1
+          dump='import json, sys; from app.main import app; json.dump(app.openapi(), open(sys.argv[1], "w"))'
+          python -c "$dump" "$RUNNER_TEMP/new.json"
+          cd "$RUNNER_TEMP/base" && python -c "$dump" "$RUNNER_TEMP/old.json"
+      - name: compare
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o oasdiff.tar.gz "https://github.com/oasdiff/oasdiff/releases/download/v$OASDIFF_VERSION/oasdiff_${OASDIFF_VERSION}_linux_amd64.tar.gz"
+          echo "$OASDIFF_SHA256  oasdiff.tar.gz" | sha256sum -c
+          tar xzf oasdiff.tar.gz oasdiff
+          # Response fields with a default count as optional, and oasdiff lets those go.
+          echo "response-optional-property-removed err" > severity.txt
+          ./oasdiff breaking old.json new.json --fail-on WARN --severity-levels severity.txt

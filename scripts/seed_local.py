@@ -49,10 +49,10 @@ def seed():
         # Users (inserted directly, bypassing Supabase auth)
         # ----------------------------------------------------------------
         users = {
-            "maja": User(username="maja_l", email="maja.l@example.dk", password="REDACTED-password", profile_picture=2),
-            "thomas": User(username="thomas_r", email="thomas.r@example.dk", password="REDACTED-password", profile_picture=4),
-            "sofie": User(username="sofie_k", email="sofie.k@example.dk", password="REDACTED-password", profile_picture=6),
-            "anders": User(username="anders_b", email="anders.b@example.dk", password="REDACTED-password", profile_picture=3),
+            "maja": User(username="maja_l", email="maja.l@example.dk", password="", profile_picture=2),
+            "thomas": User(username="thomas_r", email="thomas.r@example.dk", password="", profile_picture=4),
+            "sofie": User(username="sofie_k", email="sofie.k@example.dk", password="", profile_picture=6),
+            "anders": User(username="anders_b", email="anders.b@example.dk", password="", profile_picture=3),
         }
         db.add_all(users.values())
         db.flush()

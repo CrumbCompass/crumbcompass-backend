@@ -623,12 +623,19 @@ class SupabaseAuth(AuthProvider):
         return self._user_dict(response.json())
 
     async def admin_delete_user(self, user_id: str) -> bool:
-        """Delete a Supabase Auth user (admin API). Returns False instead of raising."""
+        """
+        Delete a Supabase Auth user (admin API). Returns False instead of raising.
+
+        A user who is already gone (404) counts as deleted, so a deletion that
+        stopped halfway can be repeated.
+        """
         try:
             response = await self._admin_call("DELETE", f"/admin/users/{user_id}")
         except HTTPException as e:
             print(f"Warning: could not delete Supabase user {user_id}: {e.detail}")
             return False
+        if response.status_code == status.HTTP_404_NOT_FOUND:
+            return True
         if response.status_code >= 400:
             print(f"Warning: could not delete Supabase user {user_id}: {self._error_message(response)}")
             return False

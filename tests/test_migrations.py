@@ -87,3 +87,48 @@ def test_downgrade_base_and_upgrade_again(db_url):
     assert set(inspect(engine).get_table_names()) <= {"alembic_version"}
     engine.dispose()
     command.upgrade(_config(db_url), "head")
+
+
+def test_anon_and_authenticated_get_no_grants(tmp_path):
+    """Issue #45: Supabase's default grants to anon/authenticated are revoked, now and for new tables."""
+    pg = os.environ.get("MIGRATIONS_TEST_DATABASE_URL")
+    if not pg:
+        pytest.skip("MIGRATIONS_TEST_DATABASE_URL not set")
+    assert "supabase" not in pg, "MIGRATIONS_TEST_DATABASE_URL must be a throwaway database"
+    engine = create_engine(pg)
+    with engine.begin() as conn:
+        for role in ("anon", "authenticated"):  # fixed names, not user input
+            if not conn.execute(text("SELECT 1 FROM pg_roles WHERE rolname = :r"), {"r": role}).scalar():
+                conn.execute(text("CREATE ROLE " + role + " NOLOGIN"))
+        # What Supabase sets up: new objects in public are open to both roles.
+        conn.execute(text("ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated"))
+        conn.execute(text("ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated"))
+    try:
+        command.upgrade(_config(pg), "head")
+        with engine.begin() as conn:
+            conn.execute(text("CREATE TABLE public.grant_probe (id serial PRIMARY KEY)"))
+            rows = conn.execute(text(
+                "SELECT c.relname, r.rolname, has_table_privilege(r.rolname, c.oid, 'SELECT'), "
+                "       has_table_privilege(r.rolname, c.oid, 'INSERT, UPDATE, DELETE') "
+                "FROM pg_class c, pg_roles r "
+                "WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' "
+                "  AND r.rolname IN ('anon', 'authenticated')"
+            )).all()
+            seqs = conn.execute(text(
+                "SELECT c.relname, r.rolname FROM pg_class c, pg_roles r "
+                "WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'S' "
+                "  AND r.rolname IN ('anon', 'authenticated') "
+                "  AND has_sequence_privilege(r.rolname, c.oid, 'USAGE, SELECT, UPDATE')"
+            )).all()
+        assert any(r[0] == "grant_probe" for r in rows)  # a table made after the migration is covered too
+        open_tables = [r for r in rows if r[2] or r[3]]
+        assert open_tables == [], f"anon/authenticated still have table privileges: {open_tables}"
+        assert seqs == [], f"anon/authenticated still have sequence privileges: {seqs}"
+    finally:
+        with engine.begin() as conn:
+            conn.execute(text("DROP TABLE IF EXISTS public.grant_probe"))
+            conn.execute(text("ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM anon, authenticated"))
+            conn.execute(text("ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon, authenticated"))
+            Base.metadata.drop_all(conn)
+            conn.execute(text("DROP TABLE IF EXISTS alembic_version"))
+        engine.dispose()

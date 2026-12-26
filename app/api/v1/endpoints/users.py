@@ -3,14 +3,15 @@ User endpoints for CrumbCompass API
 
 Handles user profile management and user-related operations.
 """
+from datetime import datetime, timezone
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
-from app.schemas.user import AdminUserCreate, UserUpdate, UserResponse, PasswordChange
+from app.schemas.user import AccountDelete, AdminUserCreate, UserExport, UserUpdate, UserResponse, PasswordChange
 from app.models.user_models import User
 from app.core.security import auth_client, get_current_user, get_current_admin_user
 from app.core.rate_limit import enforce
@@ -21,6 +22,41 @@ router = APIRouter()
 async def limit_password_change(current_user: User = Depends(get_current_user)) -> None:
     """Password changes per user: each one checks the current password with Supabase."""
     enforce("change-password", f"user:{current_user.id}", "RATE_LIMIT_LOGIN_CHANGE_USER")
+
+
+async def limit_account_delete(current_user: User = Depends(get_current_user)) -> None:
+    """Account deletions per user: each one checks the current password with the login provider."""
+    enforce("delete-account", f"user:{current_user.id}", "RATE_LIMIT_ACCOUNT_DELETE")
+
+
+async def limit_account_export(current_user: User = Depends(get_current_user)) -> None:
+    """Data downloads per user."""
+    enforce("export", f"user:{current_user.id}", "RATE_LIMIT_ACCOUNT_EXPORT")
+
+
+async def _delete_login_and_profile(db: Session, user: User) -> None:
+    """
+    Delete a user's login, profile and reviews: all of it, or nothing.
+
+    If the login stayed, the next sign-in would make a new, empty profile. The
+    rows are only committed once the login is gone, so a refusal by the login
+    provider leaves the account as it was. If that commit fails, the login is
+    gone and the profile is not: an admin finishes it by deleting the user.
+    """
+    auth_user_id = user.auth_user_id
+    db.delete(user)
+    db.flush()
+    # A profile from before the link (C-8) has no login id: only the profile can go.
+    # Asked twice, because a call that timed out may have worked: then the second finds it gone.
+    if auth_user_id and not (
+        await auth_client.admin_delete_user(auth_user_id) or await auth_client.admin_delete_user(auth_user_id)
+    ):
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Could not delete the login; nothing was deleted. Please try again in a moment.",
+        )
+    db.commit()
 
 
 @router.get("", response_model=List[UserResponse], include_in_schema=False)
@@ -100,15 +136,14 @@ async def create_user(
 async def search_users(
     q: str = Query(..., min_length=2, description="Search term (username or email)"),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    admin: User = Depends(get_current_admin_user),
 ):
     """
-    Search users by username or email
+    Search users by username or email (admin only, like the list of users)
 
-    Requires authentication.
     Returns users matching the search term (case-insensitive).
 
-    Authentication: Bearer token required.
+    Authentication: Bearer token required with admin privileges.
     """
     users = (
         db.query(User)
@@ -245,37 +280,94 @@ async def update_user(
     return response
 
 
-@router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_user(
+@router.get("/{user_id}/export", response_model=UserExport, dependencies=[Depends(limit_account_export)])
+async def export_user(
     user_id: int,
+    response: Response,
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Download your own data (GDPR): the profile and every review you wrote, held
+    and hidden ones included.
+
+    Authentication: Bearer token required. Only your own data, also for admins.
+    """
+    if user_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not authorized to download this user's data"
+        )
+
+    response.headers["Content-Disposition"] = 'attachment; filename="crumbcompass-data.json"'
+    response.headers["Cache-Control"] = "no-store"
+    return {
+        "exportedAt": datetime.now(timezone.utc),
+        "profile": current_user,
+        "bakeryReviews": current_user.bakery_reviews,
+        "productReviews": current_user.product_reviews,
+    }
+
+
+@router.post(
+    "/{user_id}/delete-account",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(limit_account_delete)],
+)
+async def delete_account(
+    user_id: int,
+    body: AccountDelete,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     """
-    Delete a user account
+    Delete your own account (GDPR): the login, the profile and all your reviews.
+    This can't be undone.
 
-    Requires authentication and ownership (or admin privileges).
-    This will cascade delete all user's reviews.
+    Body: `{"current_password": "..."}`. The password is checked first, so a
+    stolen access token alone cannot delete an account.
 
-    Authentication: Bearer token required. Users can delete their own account,
-    or admins can delete any account.
+    Errors: 400 wrong password, 403 someone else's account, 503 the login could
+    not be deleted (then nothing was).
+
+    Authentication: Bearer token required. Only your own account.
+    """
+    if user_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not authorized to delete this account"
+        )
+
+    if not await auth_client.verify_password(current_user.email, body.current_password):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Current password is incorrect"
+        )
+
+    await _delete_login_and_profile(db, current_user)
+
+
+@router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_user(
+    user_id: int,
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_current_admin_user),
+):
+    """
+    Delete a user (admin only): the login, the profile and all their reviews.
+
+    Users delete their own account with POST /users/{id}/delete-account, which
+    asks for the password.
+
+    Errors: 503 the login could not be deleted (then nothing was).
+
+    Authentication: Bearer token required with admin privileges.
     """
     user = db.query(User).filter(User.id == user_id).first()
 
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
-    # Verify authorization - users can only delete their own account unless admin
-    if user_id != current_user.id and not current_user.is_admin:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not authorized to delete this account"
-        )
-
-    db.delete(user)
-    db.commit()
-
-    return None
+    await _delete_login_and_profile(db, user)
 
 
 @router.post(

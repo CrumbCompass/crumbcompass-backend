@@ -122,6 +122,9 @@ class Settings(BaseSettings):
     RATE_LIMIT_REFRESH_IP: str = "30/minute"
     # Password changes per user.
     RATE_LIMIT_LOGIN_CHANGE_USER: str = "5/hour"
+    # Deleting the own account, and downloading the own data, per user.
+    RATE_LIMIT_ACCOUNT_DELETE: str = "5/hour"
+    RATE_LIMIT_ACCOUNT_EXPORT: str = "10/hour"
     # New reviews per user (per client IP for anonymous reviews).
     RATE_LIMIT_REVIEW_CREATE: str = "10/hour;30/day"
     # Review edits and deletes per user.
@@ -155,7 +158,7 @@ class Settings(BaseSettings):
         "RATE_LIMIT_REGISTER_IP", "RATE_LIMIT_RESET_IP",
         "RATE_LIMIT_RESET_EMAIL", "RATE_LIMIT_RESET_CONFIRM_IP", "RATE_LIMIT_REFRESH_IP",
         "RATE_LIMIT_LOGIN_CHANGE_USER", "RATE_LIMIT_REVIEW_CREATE",
-        "RATE_LIMIT_REVIEW_EDIT",
+        "RATE_LIMIT_REVIEW_EDIT", "RATE_LIMIT_ACCOUNT_DELETE", "RATE_LIMIT_ACCOUNT_EXPORT",
     )
     @classmethod
     def _valid_rate_limit(cls, value: str) -> str:
