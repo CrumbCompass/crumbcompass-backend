@@ -53,6 +53,7 @@ CI also runs `.github/workflows/security.yml` on every PR: `pip-audit` (vulnerab
 - **Avoid vendor lock-in** (crumbcompass-docs `LOCK-IN.md`): keep provider-specific code in one module behind a neutral interface, and neutral names in the schema (`user.auth_user_id`, not `supabase_user_id`).
 - **Monitoring:** `.github/workflows/uptime.yml` checks production (schedule and reasoning: crumbcompass-docs `DEPLOY.md`, "Monitoring") and pushes a phone alert on a change. Don't make the API check more frequent: it would keep the free instance awake all month. Keep `data_collection` in `app/core/monitoring.py` strict (no user info, headers, bodies, local variables or AI prompts).
 - **The web depends on response shapes.** If you change a schema in `app/schemas/`, update `crumbcompass-web` (services/models) in a linked PR.
+- **`/api/v1` only grows.** Add fields and routes; never remove, rename or change the type of one, because the phone apps keep running old versions for months. A breaking change goes to `/api/v2`, and v1 keeps working for an announced period. The `api contract` check (`ci.yml`) compares the OpenAPI schema with the target branch and fails a PR that breaks this. It can't see routes without a response model (login, refresh, stats and others): be careful there yourself, and give new routes a `response_model`.
 
 ## Skills
 
