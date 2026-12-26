@@ -414,8 +414,6 @@ Staging runs on Render from the Blueprint in [`render.yaml`](render.yaml): a fre
 
 ## 🤝 Contributing
 
-DTU student project. Team: MortenBeck + 3 collaborators
-
 ### Workflow
 The shared workflow (branches, checks, who merges) is in [crumbcompass-docs `claude/WORKFLOW.md`](https://github.com/CrumbCompass/crumbcompass-docs/blob/main/claude/WORKFLOW.md). In short: branch, add a test for every new or changed route, run `ruff check . && pytest`, open a PR, and Morten or Vincent merges once CI is green. Code or infra changes update the docs in the same piece of work.
 
@@ -433,7 +431,7 @@ The shared workflow (branches, checks, who merges) is in [crumbcompass-docs `cla
 
 ## 📧 Contact
 
-- **Email**: s224572@dtu.dk
+- **Email**: support@crumbcompass.dk
 - **GitHub**: [@MortenBeck](https://github.com/MortenBeck)
 
 ---
