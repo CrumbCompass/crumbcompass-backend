@@ -101,4 +101,4 @@ class AuthProvider(ABC):
 
     @abstractmethod
     async def admin_delete_user(self, user_id: str) -> bool:
-        """Delete a user. Returns False instead of raising."""
+        """Delete a user's login. True also when it was already gone; False instead of raising."""
