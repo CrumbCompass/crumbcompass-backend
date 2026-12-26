@@ -224,10 +224,12 @@ without the trailing slash (`/api/v1/bakeries` and `/api/v1/bakeries/`), so no r
 
 ### Users (9 endpoints)
 - `GET /api/v1/users/` - List all users (admin)
-- `GET /api/v1/users/search` - Search users (auth)
+- `GET /api/v1/users/search` - Search users (admin)
 - `GET /api/v1/users/{user_id}` - Get user profile (auth)
 - `PATCH /api/v1/users/{user_id}` - Update user (owner/admin)
-- `DELETE /api/v1/users/{user_id}` - Delete user (owner/admin)
+- `DELETE /api/v1/users/{user_id}` - Delete user, their login and reviews (admin)
+- `POST /api/v1/users/{user_id}/delete-account` - Delete your own account, asks for the password (owner)
+- `GET /api/v1/users/{user_id}/export` - Download your own profile and reviews (owner)
 - `POST /api/v1/users/{user_id}/change-password` - Change password (owner)
 
 ---
