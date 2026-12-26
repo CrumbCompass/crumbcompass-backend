@@ -64,7 +64,8 @@ class ProductResponse(ProductInDB):
     """
 
     # Computed fields (calculated from reviews)
-    averageScore: Optional[float] = Field(None, description="Average product rating")
+    averageRating: Optional[float] = Field(None, description="Average product rating")
+    contractTest: Optional[int] = None
     reviewCount: Optional[int] = Field(None, description="Number of reviews")
 
     # Optional nested relationships (uncomment when schemas are ready)
